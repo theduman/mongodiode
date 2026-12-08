@@ -55,5 +55,5 @@ Replica-set and auth tests start temporary `mongo:8.0` containers with `docker` 
 
 ## Pull requests
 
-- One topic per PR, with tests. CI (vet, race tests on Linux + MongoDB, macOS/Windows build, gofmt, staticcheck, govulncheck) must pass.
+- One topic per PR, with tests. CI (vet, race tests on Linux + MongoDB, Windows build, gofmt, staticcheck, govulncheck) must pass; the separate macOS workflow should pass too, unless GitHub cancelled it for lack of runners.
 - Describe how you verified the change. If it touches `internal/readonly`, `internal/filter` or `internal/mcpserver`, say which attack tests cover it.
