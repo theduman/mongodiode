@@ -4,6 +4,8 @@
 
 📖 **Documentation: https://theduman.github.io/mongodiode/**
 
+![mongodiode browsing a MongoDB test database; a write attempt is rejected by the read-only guard](docs/assets/demo.gif)
+
 A read-only terminal browser for MongoDB, with vim-style keys. Documents can be viewed as JSON (shell format), a table or a tree. It cannot write: the app only has read methods, with no `aggregate` and no free-form commands. The same connections can be handed to AI agents through a built-in MCP server.
 
 ## Install

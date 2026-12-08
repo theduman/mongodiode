@@ -4,7 +4,7 @@
 
 A *data diode* is a device that lets data flow in one direction only. mongodiode does the same for MongoDB: you, and the AI agents you connect to it, can read a database, and nothing can be written back. Not by a typo, not by a confused agent, not even on a server without authentication.
 
-<!-- screenshot: add docs/assets/screenshot.png -->
+![mongodiode browsing a MongoDB test database; a write attempt is rejected by the read-only guard](assets/demo.gif)
 
 ## What you get
 
