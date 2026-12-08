@@ -1,0 +1,76 @@
+# Using mongodiode
+
+```sh
+mongodiode               # opens the connection list (or the form, the first time)
+mongodiode prod          # connects straight to "prod"
+mongodiode -version
+```
+
+Press `?` at any time for every key; the same list is on the [Keys](keys.md) page. `␣` below means the space bar, the leader key.
+
+## The screen
+
+| Area | What it shows |
+|------|---------------|
+| Title bar | Active connection and database, topology, TLS / RW badges, MongoDB version |
+| Tabs | One tab (buffer) per opened collection; `●` while a query runs |
+| Sidebar | Every open connection as a tree: databases → collections (with estimated documents) → indexes and the inferred schema |
+| Query bar | Query, Projection, Sort, Skip and Limit of the current tab |
+| View switcher | **JSON**, **Table** or **Tree**, and the page buttons ◀ ▶ |
+| Status bar | Mode, tab, view, document range, query time, search term with `[current/total]` |
+
+The mode in the bottom-left corner tells where your keys go: **NORMAL** (keys are commands), **COMMAND** (`:` line), **SEARCH** (`/`), **QUERY** / **PROJECTION** / **SORT** … (typing in the query bar), **POPUP** (a list or help is open). `esc` always returns to NORMAL.
+
+## Opening collections
+
+- `␣␣` opens the collection finder. It fuzzy-searches collection names in every open connection; `⏎` opens the collection in a **new tab**, so the same collection can be open several times with different queries.
+- In the sidebar, `⏎` on a collection opens it, or switches to its tab if it is already open.
+- `:e orders` opens a collection by name.
+- Move between tabs with `H` / `L`, `gt` / `gT`, or the list `␣b`; close one with `␣x` or `q`.
+
+## Three views
+
+`tab` / `shift-tab` cycle the views of the current tab (or `:json`, `:table`, `:tree`):
+
+- **JSON** (default): documents in mongo shell format, one after another, with full `ObjectId`s and dates. `J` / `K` jump between documents, `h` / `l` scroll sideways.
+- **Table**: one row per document, one column per field (nested fields as `a.b`). `⏎` opens the document in the tree.
+- **Tree**: each document as a foldable tree. `l` / `h` open and close, `zR` / `zM` open or close everything.
+
+## Querying
+
+The query bar takes mongo shell syntax: unquoted keys, single or double quotes, `ObjectId(…)`, `ISODate(…)`, `NumberLong(…)`, `/regex/i`.
+
+| Key | Edits |
+|-----|-------|
+| `␣f` | **Query** (filter), e.g. `{status: "paid", createdAt: {$gte: ISODate("2026-01-01")}}` |
+| `␣p` | **Projection**, e.g. `{email: 1, address.city: 1}` |
+| `␣s` | **Sort**, e.g. `{createdAt: -1}`; `s` on a table column sorts by it |
+| `=` | Adds `field: value` of the cell under the cursor to the query |
+
+While typing, field names (from the inferred schema), operators and values are suggested. `⏎` applies all fields together; a field with an error stays open and the message tells what is wrong. `␣F` / `␣P` / `␣S` clear them.
+
+## Paging and counts
+
+Documents load a page at a time (`:limit N` changes the page size). `ctrl-f` / `ctrl-b` page, `g<` / `g>` jump to the first / last page. Paging follows the sort key (keyset paging), so deep pages stay fast on large collections. The total is an estimate until you ask for the exact count with `gC`.
+
+## Looking closer
+
+| Key | Does |
+|-----|------|
+| `K` | Full value and its BSON type |
+| `gf` | Follow the `ObjectId` under the cursor (e.g. `userId` → `users`), in a new tab |
+| `gs` | Schema panel: fields, types and how often they appear in the sample |
+| `gi` | Index list |
+| `yy` / `yc` | Copy the document (shell format) / the value |
+
+## Search
+
+`/` searches the loaded page in every view: table cells, JSON lines, tree fields (a match inside a folded node opens it). Matches light up while you type; `n` / `N` jump to the next / previous one, and the status bar shows `/term [3/12]`. `esc` or `:noh` clears it.
+
+## Long queries
+
+A query runs until the server finishes it. `esc` (or `ctrl-c`) cancels it, and the operation is stopped on the server too, not just abandoned.
+
+## Mouse
+
+Click to select, double-click to open a document in the tree, click a header to sort, click JSON / Table / Tree to switch the view, ◀ ▶ to page, click a query bar field to edit it and ✕ to clear it, scroll with the wheel (`shift` for sideways), middle-click a tab to close it, drag the sidebar edge to resize it. Hold `Option` (macOS) or `Shift` to select text with the terminal.
