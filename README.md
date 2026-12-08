@@ -1,9 +1,4 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img alt="mongodiode" src="docs/assets/logo.svg" height="80">
-  </picture>
-</h1>
+<h1 align="center"><img alt="mongodiode" src="docs/assets/logo.svg" height="80"></h1>
 
 **Read-only MongoDB browser for the terminal and AI agents. It can't write, even with a write-enabled user.** Like a data diode, which lets data flow in one direction only, mongodiode lets you and your agents read a database and never write to it.
 
