@@ -1,6 +1,6 @@
 # mongodiode
 
-**A one-way window into MongoDB for people and AI agents.**
+**Read-only MongoDB browser for the terminal and AI agents. It can't write, even with a write-enabled user.**
 
 A *data diode* is a device that lets data flow in one direction only. mongodiode does the same for MongoDB: you, and the AI agents you connect to it, can read a database, and nothing can be written back. Not by a typo, not by a confused agent, not even on a server without authentication.
 
