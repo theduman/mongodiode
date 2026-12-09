@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/colorprofile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/theduman/mongodiode/internal/config"
@@ -17,6 +18,7 @@ import (
 	"github.com/theduman/mongodiode/internal/readonly"
 	"github.com/theduman/mongodiode/internal/schema"
 	"github.com/theduman/mongodiode/internal/tuikit/keys"
+	"github.com/theduman/mongodiode/internal/tuikit/style"
 	"github.com/theduman/mongodiode/internal/tuikit/textinput"
 )
 
@@ -181,7 +183,9 @@ type clearMsgMsg struct{ seq int }
 // ---------------------------------------------------------------- init / connect
 
 func (m *Model) Init() tea.Cmd {
-	var cmds []tea.Cmd
+	// The answer (tea.BackgroundColorMsg) picks the dark or light palette;
+	// terminals that do not answer keep the dark one.
+	cmds := []tea.Cmd{tea.RequestBackgroundColor}
 	if m.opts.Notice != "" {
 		cmds = append(cmds, m.setMsg(m.opts.Notice, false))
 	}
@@ -611,6 +615,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.sideW = max(16, min(m.sideW, m.width/2))
+		return m, nil
+
+	case tea.BackgroundColorMsg:
+		style.SetDark(msg.IsDark())
+		return m, nil
+
+	case tea.ColorProfileMsg:
+		// NO_COLOR, TERM=dumb or no terminal: backgrounds are dropped, so
+		// highlights switch to reverse video and underline.
+		style.SetNoColor(msg.Profile == colorprofile.ASCII || msg.Profile == colorprofile.NoTTY)
 		return m, nil
 
 	case connectedMsg:

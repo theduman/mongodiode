@@ -281,11 +281,10 @@ func (m *Model) renderNode(nd node, w int, sel bool) string {
 	}
 	bg := func(s lipglossStyle) lipglossStyle { return s }
 	if sel {
-		c := style.BgSel
+		bg = style.Sel
 		if m.focusSide {
-			c = style.BgCursor
+			bg = style.Cur
 		}
-		bg = func(s lipglossStyle) lipglossStyle { return s.Background(c) }
 	}
 	gap := max(w-1-ansi.StringWidth(left)-ansi.StringWidth(tag), 0)
 	out := bg(ls).Render(" "+left) + bg(style.Base).Render(strings.Repeat(" ", gap)) + bg(style.Dim).Render(tag)

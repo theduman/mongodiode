@@ -282,11 +282,11 @@ func (m *Model) renderTree(b *Buffer, w, h int) []string {
 			}
 		}
 		if sel {
-			bg := style.BgSel
+			hl := style.Sel
 			if !m.focusSide && m.popup == nil {
-				bg = style.BgCursor
+				hl = style.Cur
 			}
-			ks, vs, ts = ks.Background(bg), vs.Background(bg), ts.Background(bg)
+			ks, vs, ts = hl(ks), hl(vs), hl(ts)
 		}
 		line := ks.Render(padTo(ansi.Truncate(key, keyW, "…"), keyW)) + vs.Render(" "+padTo(ansi.Truncate(val, valW, "…"), valW)+" ") + ts.Render(padTo(typ, treeTypeW))
 		lines = append(lines, line)
