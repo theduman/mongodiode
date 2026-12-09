@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- `tlsAllowInvalidHostnames=true` in the URI now works: the certificate is checked against the CA file (`tlsCAFile` or `caFile`) but not the host name, e.g. through an SSH tunnel to `localhost`. The Go driver ignores the option, so before this the host name was still checked and the connection was refused.
+- `tlsAllowInvalidCertificates=true` in the URI is refused with a clear error. The Go driver ignores it, so the certificate was still checked and the connection failed with a confusing certificate error.
+
 ## [1.0.1] - 2026-12-09
 
 - Homebrew: `brew install theduman/tap/mongodiode`.

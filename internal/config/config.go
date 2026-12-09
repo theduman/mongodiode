@@ -158,6 +158,32 @@ func (c Connection) TLSRequested() bool {
 	return false
 }
 
+// AllowInvalidHostnames reports whether the URI sets
+// tlsAllowInvalidHostnames=true.
+func (c Connection) AllowInvalidHostnames() bool { return c.uriOptionTrue("tlsAllowInvalidHostnames") }
+
+// AllowInvalidCertificates reports whether the URI sets
+// tlsAllowInvalidCertificates=true.
+func (c Connection) AllowInvalidCertificates() bool {
+	return c.uriOptionTrue("tlsAllowInvalidCertificates")
+}
+
+// uriOptionTrue reports whether the URI sets the option to true (option
+// names are case-insensitive; the last value wins).
+func (c Connection) uriOptionTrue(name string) bool {
+	i := strings.IndexByte(c.URI, '?')
+	if i < 0 {
+		return false
+	}
+	q, _ := url.ParseQuery(c.URI[i+1:])
+	for k, v := range q {
+		if strings.EqualFold(k, name) && len(v) > 0 && v[len(v)-1] == "true" {
+			return true
+		}
+	}
+	return false
+}
+
 // Redacted returns the URI with any password removed, for display.
 func (c Connection) Redacted() string {
 	i := strings.Index(c.URI, "://") + 3

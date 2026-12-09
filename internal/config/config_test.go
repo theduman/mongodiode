@@ -127,3 +127,33 @@ func TestSaveNoConnectionsRemovesFile(t *testing.T) {
 		t.Fatalf("no file to remove: %v", err)
 	}
 }
+
+func TestAllowInvalidHostnames(t *testing.T) {
+	cases := map[string]bool{
+		"mongodb://h:27017":           false,
+		"mongodb://h:27017/?tls=true": false,
+		"mongodb://h:27017/?tls=true&tlsAllowInvalidHostnames=true":        true,
+		"mongodb://h:27017/?tlsallowinvalidhostnames=true":                 true,
+		"mongodb://h:27017/?tlsAllowInvalidHostnames=false":                false,
+		"mongodb://a:1,b:2/db?replicaSet=rs&tlsAllowInvalidHostnames=true": true,
+	}
+	for uri, want := range cases {
+		if got := (Connection{URI: uri}).AllowInvalidHostnames(); got != want {
+			t.Errorf("%s: got %v, want %v", uri, got, want)
+		}
+	}
+}
+
+func TestAllowInvalidCertificates(t *testing.T) {
+	cases := map[string]bool{
+		"mongodb://h:27017/?tls=true":                                  false,
+		"mongodb://h:27017/?tls=true&tlsAllowInvalidCertificates=true": true,
+		"mongodb://h:27017/?tlsallowinvalidcertificates=true":          true,
+		"mongodb://h:27017/?tlsAllowInvalidCertificates=false":         false,
+	}
+	for uri, want := range cases {
+		if got := (Connection{URI: uri}).AllowInvalidCertificates(); got != want {
+			t.Errorf("%s: got %v, want %v", uri, got, want)
+		}
+	}
+}

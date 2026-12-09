@@ -204,3 +204,71 @@ func TestCancelStopsServerOperation(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+// tlsAllowInvalidHostnames=true checks the certificate against the CA but not
+// the host name (the Go driver ignores the option, so mongodiode does it).
+func TestTLSAllowInvalidHostnames(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short")
+	}
+	srv := testdb.TLSServer(t)
+	ctx := context.Background()
+	open := func(uri, caFile string) error {
+		cl, err := Open(ctx, config.Connection{Name: "tls", URI: uri, CAFile: caFile, ReadPreference: "primary"}, "")
+		if err == nil {
+			defer cl.Close()
+			if !cl.Info.TLS {
+				t.Errorf("%s: connection should be TLS", uri)
+			}
+		}
+		return err
+	}
+	tlsURI := srv.URI + "&tls=true"
+
+	// right CA, via caFile or tlsCAFile: connects
+	if err := open(tlsURI+"&tlsAllowInvalidHostnames=true", srv.CAFile); err != nil {
+		t.Errorf("caFile + tlsAllowInvalidHostnames must connect: %v", err)
+	}
+	if err := open(tlsURI+"&tlsCAFile="+srv.CAFile+"&tlsAllowInvalidHostnames=true", ""); err != nil {
+		t.Errorf("tlsCAFile + tlsAllowInvalidHostnames must connect: %v", err)
+	}
+	// option names are case-insensitive in MongoDB URIs
+	if err := open(tlsURI+"&tlsallowinvalidhostnames=true", srv.CAFile); err != nil {
+		t.Errorf("lower-case option must work too: %v", err)
+	}
+
+	// without the option the host name is checked and does not match
+	if err := open(tlsURI, srv.CAFile); err == nil {
+		t.Errorf("host name must be checked without tlsAllowInvalidHostnames")
+	}
+	// wrong CA: refused
+	if err := open(tlsURI+"&tlsAllowInvalidHostnames=true", testdb.OtherCAFile(t)); err == nil {
+		t.Errorf("a certificate from another CA must be refused")
+	} else if !strings.Contains(err.Error(), "certificate") {
+		t.Errorf("expected certificate error, got %v", err)
+	}
+	// no CA at all: refused before connecting (system CAs without a host
+	// name check would accept any public certificate)
+	if err := open(tlsURI+"&tlsAllowInvalidHostnames=true", ""); err == nil || !strings.Contains(err.Error(), "CA") {
+		t.Errorf("tlsAllowInvalidHostnames without a CA file must fail, got %v", err)
+	}
+	// together with tlsInsecure: refused, as in other MongoDB drivers
+	if err := open(tlsURI+"&tlsAllowInvalidHostnames=true&tlsInsecure=true", srv.CAFile); err == nil {
+		t.Errorf("tlsAllowInvalidHostnames with tlsInsecure must fail")
+	}
+}
+
+// The Go driver ignores tlsAllowInvalidCertificates (the certificate is still
+// checked); mongodiode refuses it with a clear message instead of a
+// confusing certificate error. Fails before connecting: no server needed.
+func TestTLSAllowInvalidCertificatesRefused(t *testing.T) {
+	for _, uri := range []string{
+		"mongodb://127.0.0.1:1/?tls=true&tlsAllowInvalidCertificates=true",
+		"mongodb://127.0.0.1:1/?tls=true&tlsallowinvalidcertificates=true",
+	} {
+		_, err := Open(context.Background(), config.Connection{Name: "x", URI: uri, ReadPreference: "primary"}, "")
+		if err == nil || !strings.Contains(err.Error(), "tlsAllowInvalidCertificates") {
+			t.Errorf("%s: want an error naming tlsAllowInvalidCertificates, got %v", uri, err)
+		}
+	}
+}

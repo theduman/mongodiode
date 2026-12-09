@@ -21,8 +21,19 @@ connections:
 | `uri` | yes | A `mongodb://` or `mongodb+srv://` URI: hosts, user, `replicaSet`, `tls`, `authSource` and other options. **Without the password.** |
 | `readPreference` | no | `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred` (default) or `nearest`. Reading from secondaries keeps load off the primary. |
 | `database` | no | Limits the connection to one database: only its collections are listed (no `listDatabases` privilege needed), and through MCP no other database can be read. Empty: every database the user can see. |
-| `caFile` | no | CA certificate (PEM) for TLS, e.g. for clusters with their own CA. |
+| `caFile` | no | CA certificate (PEM) for TLS, e.g. for clusters with their own CA. Same as `tlsCAFile` in the URI; `caFile` wins if both are set. |
 | `mcp` | no | `true`: AI agents can read this connection through `mongodiode mcp`. Default `false`. |
+
+## TLS when the host name does not match
+
+Through an SSH tunnel or `kubectl port-forward` you connect to `localhost`, which the server certificate does not name, so the connection is refused. Add `tlsAllowInvalidHostnames=true` to the URI: the certificate is still checked against your CA file, only the host name is not.
+
+```yaml
+  - name: docdb
+    uri: mongodb://reader@localhost:27017/?tls=true&tlsCAFile=/path/to/global-bundle.pem&tlsAllowInvalidHostnames=true&directConnection=true
+```
+
+A CA file (`tlsCAFile` in the URI or `caFile`) is required: without one, any certificate from a public CA would be accepted. `tlsInsecure=true` turns off every certificate check; avoid it. The official Go driver ignores `tlsAllowInvalidHostnames`; mongodiode implements it itself. The driver also ignores `tlsAllowInvalidCertificates`, so mongodiode refuses it with an error instead of failing later with a certificate error.
 
 ## Passwords
 

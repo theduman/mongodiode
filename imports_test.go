@@ -87,6 +87,8 @@ func TestReadonlyCallsAreAllowListed(t *testing.T) {
 		"ApplyURI": true, "SetAppName": true, "SetConnectTimeout": true, "SetReadPreference": true,
 		"SetServerSelectionTimeout": true, "SetTLSConfig": true, "Validate": true, "AppendCertsFromPEM": true,
 		"Ping": true, "Disconnect": true, "Close": true,
+		// TLS chain check for tlsAllowInvalidHostnames (x509, no database access)
+		"AddCert": true, "Verify": true, "AllowInvalidHostnames": true, "AllowInvalidCertificates": true,
 		// reads
 		"Database": true, "Collection": true, "Indexes": true, "ListDatabases": true,
 		"ListCollectionSpecifications": true, "ListSpecifications": true, "Find": true,

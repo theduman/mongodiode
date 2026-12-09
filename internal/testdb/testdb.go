@@ -10,11 +10,19 @@ package testdb
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -185,6 +193,7 @@ func SeedBig(t testing.TB, db *mongo.Database, n int) {
 type Server struct {
 	URI       string
 	Container string
+	CAFile    string // TLSServer only: PEM of the CA that signed the server certificate
 }
 
 func docker(args ...string) (string, error) {
@@ -192,17 +201,16 @@ func docker(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// startContainer runs mongo:8.0 (no pull) on 127.0.0.1:port with extra args.
-func startContainer(t testing.TB, port int, env []string, args ...string) string {
+// startContainer runs mongo:8.0 (no pull) on 127.0.0.1:port with extra
+// docker run flags (env, mounts) and extra mongod args.
+func startContainer(t testing.TB, port int, runFlags []string, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("SKIPPED: no docker CLI")
 	}
 	name := fmt.Sprintf("apptest-mongo-%d-%s", port, randSuffix())
 	run := []string{"run", "-d", "--rm", "--pull=never", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port)}
-	for _, e := range env {
-		run = append(run, "-e", e)
-	}
+	run = append(run, runFlags...)
 	run = append(run, image, "--port", fmt.Sprint(port), "--bind_ip_all")
 	run = append(run, args...)
 	if out, err := docker(run...); err != nil {
@@ -272,7 +280,7 @@ func ReplicaSet(t testing.TB) Server {
 func AuthServer(t testing.TB) (Server, string, string) {
 	t.Helper()
 	const port = 37018
-	name := startContainer(t, port, []string{"MONGO_INITDB_ROOT_USERNAME=admin", "MONGO_INITDB_ROOT_PASSWORD=adminpw"})
+	name := startContainer(t, port, []string{"-e", "MONGO_INITDB_ROOT_USERNAME=admin", "-e", "MONGO_INITDB_ROOT_PASSWORD=adminpw"})
 	admin := waitPing(t, fmt.Sprintf("mongodb://admin:adminpw@127.0.0.1:%d/?authSource=admin&directConnection=true", port))
 	defer admin.Disconnect(context.Background())
 	Seed(t, admin.Database("apptest_auth"))
@@ -291,6 +299,91 @@ func AuthServer(t testing.TB) (Server, string, string) {
 func (e *Env) CreateIndex(t testing.TB, coll string, keys bson.D) {
 	t.Helper()
 	if _, err := e.Client.Database(e.DB).Collection(coll).Indexes().CreateOne(context.Background(), mongo.IndexModel{Keys: keys}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TLSServer starts mongod with requireTLS on 127.0.0.1:37019. Its certificate
+// is signed by a throw-away CA (Server.CAFile) and names only
+// mongo.example.internal, so connecting to 127.0.0.1 never matches the host
+// name. The URI has no TLS options.
+func TLSServer(t testing.TB) Server {
+	t.Helper()
+	const port = 37019
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	caCert, caKey := newCert(t, "apptest CA", nil, nil, nil)
+	srvCert, srvKey := newCert(t, "mongo.example.internal", []string{"mongo.example.internal"}, caCert, caKey)
+	keyDER, err := x509.MarshalPKCS8PrivateKey(srvKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// mongod runs as another user in the container: the throw-away key must
+	// be world-readable.
+	writePEM(t, filepath.Join(dir, "server.pem"), 0o644,
+		&pem.Block{Type: "CERTIFICATE", Bytes: srvCert.Raw},
+		&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	caFile := filepath.Join(dir, "ca.pem")
+	writePEM(t, caFile, 0o644, &pem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw})
+	name := startContainer(t, port, []string{"-v", dir + ":/certs:ro"},
+		"--tlsMode", "requireTLS", "--tlsCertificateKeyFile", "/certs/server.pem",
+		"--tlsCAFile", "/certs/ca.pem", "--tlsAllowConnectionsWithoutCertificates")
+	uri := fmt.Sprintf("mongodb://127.0.0.1:%d/?directConnection=true", port)
+	c := waitPing(t, uri+"&tls=true&tlsInsecure=true")
+	_ = c.Disconnect(context.Background())
+	return Server{URI: uri, Container: name, CAFile: caFile}
+}
+
+// OtherCAFile writes a CA that signed nothing the test servers use.
+func OtherCAFile(t testing.TB) string {
+	t.Helper()
+	cert, _ := newCert(t, "other CA", nil, nil, nil)
+	p := filepath.Join(t.TempDir(), "other-ca.pem")
+	writePEM(t, p, 0o600, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	return p
+}
+
+// newCert makes a CA (parent nil) or a server certificate signed by parent.
+func newCert(t testing.TB, cn string, dns []string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) (*x509.Certificate, *ecdsa.PrivateKey) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
+	tmpl := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: cn}, DNSNames: dns,
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if parent == nil {
+		tmpl.IsCA, tmpl.BasicConstraintsValid = true, true
+		tmpl.KeyUsage, tmpl.ExtKeyUsage = x509.KeyUsageCertSign, nil
+		parent, parentKey = tmpl, key
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert, key
+}
+
+func writePEM(t testing.TB, path string, mode os.FileMode, blocks ...*pem.Block) {
+	t.Helper()
+	var data []byte
+	for _, b := range blocks {
+		data = append(data, pem.EncodeToMemory(b)...)
+	}
+	if err := os.WriteFile(path, data, mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil { // umask may have narrowed it
 		t.Fatal(err)
 	}
 }

@@ -71,6 +71,23 @@ type FindQuery struct {
 	Limit      int64
 }
 
+// verifyChain checks that the server certificate chains to roots, without
+// checking the host name. Certificates the server sends after its own are
+// only used as intermediates, never trusted as roots.
+func verifyChain(roots *x509.CertPool) func(tls.ConnectionState) error {
+	return func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("tls: server sent no certificate")
+		}
+		inter := x509.NewCertPool()
+		for _, cert := range cs.PeerCertificates[1:] {
+			inter.AddCert(cert)
+		}
+		_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter})
+		return err
+	}
+}
+
 func Open(ctx context.Context, c config.Connection, password string) (*Client, error) {
 	opts := options.Client().ApplyURI(c.URI)
 	if err := opts.Validate(); err != nil {
@@ -107,6 +124,25 @@ func Open(ctx context.Context, c config.Connection, password string) (*Client, e
 		}
 		tc.RootCAs = pool
 		opts.SetTLSConfig(tc)
+	}
+	if c.AllowInvalidCertificates() {
+		// Ignored by the Go driver: the certificate would still be checked
+		// and the connection refused with a confusing certificate error.
+		return nil, errors.New("tlsAllowInvalidCertificates is not supported: to skip only the host name check use tlsAllowInvalidHostnames=true with a CA file (tlsCAFile or caFile); tlsInsecure=true turns off all certificate checks (not recommended)")
+	}
+	if c.AllowInvalidHostnames() {
+		// The Go driver ignores tlsAllowInvalidHostnames. Go has no "chain
+		// only" check either: skip the built-in one (which includes the host
+		// name) and verify the chain ourselves.
+		tc := opts.TLSConfig
+		switch {
+		case tc == nil || tc.RootCAs == nil:
+			return nil, errors.New("tlsAllowInvalidHostnames needs tls=true and a CA file (tlsCAFile in the URI or caFile)")
+		case tc.InsecureSkipVerify:
+			return nil, errors.New("tlsAllowInvalidHostnames and tlsInsecure cannot be used together")
+		}
+		tc.InsecureSkipVerify = true
+		tc.VerifyConnection = verifyChain(tc.RootCAs)
 	}
 
 	mc, err := mongo.Connect(opts)
