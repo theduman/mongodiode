@@ -4,6 +4,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- Fixed: testing a connection in the form (`ctrl+t`) now uses the same defaults as saving: `~/` in the CA file is expanded and the default read preference applies.
 - A spinner turns while a query runs, in the tab, in the status bar next to the running time (`⠹ 2.3s · esc: cancel`) and on an empty page while it loads; the sidebar's `loading…` lines spin too. It only redraws while something runs.
 - JSON view: a line cursor. On a field's line `=` adds `field: value` to the query (nested fields by their dotted path, e.g. `items.0.sku`), `yc` copies the value and `gf` follows an `ObjectId`, as in the table and the tree. Clicking a line moves the cursor there.
 - `ctrl+d` / `ctrl+u` in the table, the tree and the sidebar now scroll the view by half a screen together with the cursor, like Vim. Before, only the cursor moved and the view followed one line at a time once the cursor reached the edge.

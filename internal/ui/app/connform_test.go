@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -294,6 +296,13 @@ func TestConnFormTest(t *testing.T) {
 	}
 	if last := h.dialed[len(h.dialed)-1]; last.Name != "new" || last.Password != "s3cret" {
 		t.Fatalf("test must use the typed values: %+v", last)
+	}
+	// the test dials what saving would store: defaults filled in, ~ expanded
+	f.fields[ffCAFile].in.SetValue("~/ca.pem")
+	h.keys("ctrl+t")
+	home, _ := os.UserHomeDir()
+	if last := h.dialed[len(h.dialed)-1]; last.CAFile != filepath.Join(home, "ca.pem") || last.ReadPreference == "" {
+		t.Fatalf("test must dial the normalized connection: %+v", last)
 	}
 	if s := h.screen(); !strings.Contains(s, "✓ "+"connected: MongoDB 8.0.0 (standalone)") {
 		t.Fatalf("screen:\n%s", s)
