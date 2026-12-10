@@ -29,7 +29,11 @@ const (
 	defaultLimit   = 20
 	maxLimit       = 100
 	maxText        = 100_000 // characters of documents per find result
-	sampleDocs     = 40
+	maxValue       = 2000    // characters of a string (bytes of binary data); longer ones are cut
+	// find stops reading once the documents add up to more than maxRead
+	// bytes of BSON, so large documents do not fill the memory first.
+	maxRead    = 4 << 20
+	sampleDocs = 40
 )
 
 type Options struct {
@@ -338,6 +342,7 @@ func (s *Server) find(ctx context.Context, _ *mcp.CallToolRequest, in FindIn) (*
 	}
 	want := q.Limit
 	q.Limit++ // one extra document tells whether more exist
+	q.MaxBytes = maxRead
 	ctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
 	defer cancel()
 	cl, db, err := s.clientDB(ctx, in.Connection, in.Database)
@@ -348,12 +353,16 @@ func (s *Server) find(ctx context.Context, _ *mcp.CallToolRequest, in FindIn) (*
 	if err != nil {
 		return nil, nil, s.fail(ctx, err)
 	}
-	more := int64(len(docs)) > want
+	read := 0
+	for _, d := range docs {
+		read += len(d)
+	}
+	more := int64(len(docs)) > want || read > maxRead
 	docs = docs[:min(int64(len(docs)), want)]
 	var b strings.Builder
 	shown := 0
 	for _, d := range docs {
-		text, err := bsonfmt.DocShell(d)
+		text, err := bsonfmt.DocShellCut(d, maxValue)
 		if err != nil {
 			return nil, nil, err
 		}

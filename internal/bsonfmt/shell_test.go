@@ -106,3 +106,29 @@ func TestDocShellRefs(t *testing.T) {
 		t.Errorf("values: %v %v", refs[3].Value, refs[1].Value)
 	}
 }
+
+func TestDocShellCut(t *testing.T) {
+	doc, _ := bson.Marshal(bson.D{
+		{Key: "s", Value: "€€€€"},
+		{Key: "short", Value: "ab"},
+		{Key: "b", Value: bson.Binary{Subtype: 0, Data: []byte("abcdef")}},
+		{Key: "sub", Value: bson.D{{Key: "s", Value: "xyzxyz"}}},
+	})
+	got, err := DocShellCut(doc, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"s" : "€€€…" /* 12 bytes, cut */`,
+		`"short" : "ab"`,
+		`"b" : BinData(0, "YWJj…") /* 6 bytes, cut */`,
+		`"s" : "xyz…" /* 6 bytes, cut */`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
+	}
+	if full, _ := DocShell(doc); strings.Contains(full, "cut") {
+		t.Errorf("DocShell must not cut:\n%s", full)
+	}
+}

@@ -69,6 +69,9 @@ type FindQuery struct {
 	Projection bson.D
 	Skip       int64
 	Limit      int64
+	// MaxBytes stops reading once the documents read add up to more than
+	// MaxBytes of BSON (the first is always kept); 0 = no limit.
+	MaxBytes int
 }
 
 // verifyChain checks that the server certificate chains to roots, without
@@ -351,8 +354,12 @@ func (cl *Client) Find(ctx context.Context, db, coll string, q FindQuery) ([]bso
 	}
 	defer cur.Close(ctx)
 	var out []bson.Raw
+	size := 0
 	for cur.Next(ctx) {
 		out = append(out, slices.Clone(cur.Current))
+		if size += len(cur.Current); q.MaxBytes > 0 && size > q.MaxBytes {
+			break
+		}
 	}
 	if err := cur.Err(); err != nil {
 		return nil, friendly(err)

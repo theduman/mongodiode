@@ -70,6 +70,8 @@ Or answer *Yes, and don't ask again* the first time each tool is used.
 
 - `find` returns 20 documents by default and at most 100 (`limit`). When there are more, the result says so.
 - One `find` result is capped at about 100,000 characters.
+- Strings longer than 2000 characters, and binary data over 2000 bytes, are cut with a note of their full size: `"…" /* 150000 bytes, cut */`.
+- `find` stops reading once the documents add up to about 4 MB, so large documents do not fill the memory first; the result then says more exist.
 - Each call stops after 30 seconds (`-timeout`), and the operation is stopped on the server.
 - There is no `aggregate`: grouping and joins are not available. Use `count` with filters, or several `find`s.
 - A connection with a `database` allows only that database in every tool. A connection without one reads everything its user can.

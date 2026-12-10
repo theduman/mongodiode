@@ -124,7 +124,7 @@ This holds even on a server without authentication. A read-only MongoDB user is 
 ### Limits
 
 - `find` returns 20 documents by default and at most 100 (`limit`). When there are more, the result says so.
-- One `find` result is capped at about 100K characters.
+- One `find` result is capped at about 100K characters. Strings longer than 2000 characters (binary data over 2000 bytes) are cut, with a note of their full size; reading stops after about 4 MB of documents, so large documents do not fill the memory first.
 - Each tool call times out after 30 s (`-timeout`). When it does, the operation is stopped on the server.
 - A connection with a `database` allows only that database in every tool.
 - Everything the agent reads is sent to its model provider. Expose only connections whose data may leave your machine.

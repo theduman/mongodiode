@@ -21,7 +21,15 @@ const ShellIndent = "    "
 //	    "total" : 37.5
 //	}
 func DocShell(doc bson.Raw) (string, error) {
-	s, _, err := docShell(doc, false)
+	s, _, err := docShell(doc, false, 0)
+	return s, err
+}
+
+// DocShellCut is DocShell with strings longer than maxValue characters and
+// binary data longer than maxValue bytes cut, each with a note of its full
+// size in bytes: /* 150000 bytes, cut */.
+func DocShellCut(doc bson.Raw, maxValue int) (string, error) {
+	s, _, err := docShell(doc, false, maxValue)
 	return s, err
 }
 
@@ -35,11 +43,11 @@ type LineRef struct {
 
 // DocShellRefs is DocShell plus, for each output line, the field on it.
 func DocShellRefs(doc bson.Raw) (string, []LineRef, error) {
-	return docShell(doc, true)
+	return docShell(doc, true, 0)
 }
 
-func docShell(doc bson.Raw, withRefs bool) (string, []LineRef, error) {
-	w := shellWriter{}
+func docShell(doc bson.Raw, withRefs bool, maxValue int) (string, []LineRef, error) {
+	w := shellWriter{maxValue: maxValue}
 	if withRefs {
 		w.refs = []LineRef{{}}
 	}
@@ -50,8 +58,9 @@ func docShell(doc bson.Raw, withRefs bool) (string, []LineRef, error) {
 }
 
 type shellWriter struct {
-	b    strings.Builder
-	refs []LineRef // one per line written so far; nil = not collected
+	b        strings.Builder
+	refs     []LineRef // one per line written so far; nil = not collected
+	maxValue int       // > 0: cut longer strings and binary data (DocShellCut)
 }
 
 func (w *shellWriter) newline() {
@@ -109,8 +118,31 @@ func (w *shellWriter) value(v bson.RawValue, indent, path string) error {
 	case bson.TypeArray:
 		return w.doc(bson.Raw(v.Array()), indent, path, true)
 	}
-	w.b.WriteString(ShellValue(v))
+	w.b.WriteString(cutValue(v, w.maxValue))
 	return nil
+}
+
+// cutValue is ShellValue, with a string longer than max characters or
+// binary data longer than max bytes cut (max > 0).
+func cutValue(v bson.RawValue, max int) string {
+	if max <= 0 {
+		return ShellValue(v)
+	}
+	switch v.Type {
+	case bson.TypeString:
+		s, n := v.StringValue(), 0
+		for i := range s {
+			if n == max {
+				return shellString(s[:i]+"…") + fmt.Sprintf(" /* %d bytes, cut */", len(s))
+			}
+			n++
+		}
+	case bson.TypeBinary:
+		if st, data := v.Binary(); len(data) > max {
+			return fmt.Sprintf(`BinData(%d, "%s…") /* %d bytes, cut */`, st, base64.StdEncoding.EncodeToString(data[:max]), len(data))
+		}
+	}
+	return ShellValue(v)
 }
 
 // ShellValue renders a scalar value in shell syntax.

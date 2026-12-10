@@ -4,6 +4,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- MCP: `find` cuts strings longer than 2000 characters (binary data over 2000 bytes) with a note of their full size, like sqldiode, and stops reading once the documents add up to about 4 MB. Before, values were returned whole and up to 101 documents (each up to 16 MB) were read into memory before the 100K-character cap applied; the first document was always shown in full.
 - Security: text from the database can no longer steer the terminal. Field names (table header, tree, schema panel), value info, index, database and collection names and the server version passed escape sequences (hyperlinks, colors, bells) through; cells missed BEL and C1 controls. All of them are now shown as visible symbols (`␛`, `␇`, …), and the screen drops any escape sequence other than the app's own colors before it is drawn.
 - Fixed: when a new query, projection or sort failed to load, the previous documents stayed on screen (and could be copied) under it. They are now cleared and the error is shown. A failed next/previous page still keeps the current page.
 - Fixed: renaming a connection moved its saved password before writing the file. If writing failed, the connection kept its old name while the password sat under the new one. Now the password is copied first and the old entry removed only after the file is saved.
