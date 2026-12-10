@@ -79,11 +79,15 @@ type Buffer struct {
 	treeTop    int
 	expanded   map[string]bool
 
-	// json view: scroll is the line offset inside document CurRow
+	// json view: the cursor is line jsonScroll of document CurRow; jsonView
+	// is the first visible line of the page
 	jsonScroll int
+	jsonView   int
+	jsonSnap   bool // show the cursor's document from the top (jsonToDoc)
 	jsonLeft   int
 	jsonFor    []bson.Raw // page the cached lines belong to
 	jsonLines  []string
+	jsonRefs   []bsonfmt.LineRef // the field on each line
 	jsonStarts []int
 	jsonHit    int // 1 + line of the current search match; 0 = none
 

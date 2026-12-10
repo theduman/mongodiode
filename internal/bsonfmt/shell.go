@@ -21,14 +21,47 @@ const ShellIndent = "    "
 //	    "total" : 37.5
 //	}
 func DocShell(doc bson.Raw) (string, error) {
-	var b strings.Builder
-	if err := writeDoc(&b, doc, "", false); err != nil {
-		return "", err
-	}
-	return b.String(), nil
+	s, _, err := docShell(doc, false)
+	return s, err
 }
 
-func writeDoc(b *strings.Builder, doc bson.Raw, indent string, array bool) error {
+// LineRef is the field a line of DocShellRefs shows: its dotted path (array
+// elements by index, e.g. "items.0.sku") and value. Lines without a field
+// (the outer braces, closing brackets) have an empty Path.
+type LineRef struct {
+	Path  string
+	Value bson.RawValue
+}
+
+// DocShellRefs is DocShell plus, for each output line, the field on it.
+func DocShellRefs(doc bson.Raw) (string, []LineRef, error) {
+	return docShell(doc, true)
+}
+
+func docShell(doc bson.Raw, withRefs bool) (string, []LineRef, error) {
+	w := shellWriter{}
+	if withRefs {
+		w.refs = []LineRef{{}}
+	}
+	if err := w.doc(doc, "", "", false); err != nil {
+		return "", nil, err
+	}
+	return w.b.String(), w.refs, nil
+}
+
+type shellWriter struct {
+	b    strings.Builder
+	refs []LineRef // one per line written so far; nil = not collected
+}
+
+func (w *shellWriter) newline() {
+	w.b.WriteByte('\n')
+	if w.refs != nil {
+		w.refs = append(w.refs, LineRef{})
+	}
+}
+
+func (w *shellWriter) doc(doc bson.Raw, indent, prefix string, array bool) error {
 	elems, err := doc.Elements()
 	if err != nil {
 		return err
@@ -38,36 +71,45 @@ func writeDoc(b *strings.Builder, doc bson.Raw, indent string, array bool) error
 		open, closing = "[", "]"
 	}
 	if len(elems) == 0 {
-		b.WriteString(open + closing)
+		w.b.WriteString(open + closing)
 		return nil
 	}
 	inner := indent + ShellIndent
-	b.WriteString(open + "\n")
+	w.b.WriteString(open)
+	w.newline()
 	for i, e := range elems {
-		b.WriteString(inner)
-		if !array {
-			b.WriteString(shellString(e.Key()) + " : ")
+		key := e.Key()
+		path := key
+		if prefix != "" {
+			path = prefix + "." + key
 		}
-		if err := writeValue(b, e.Value(), inner); err != nil {
+		if w.refs != nil {
+			w.refs[len(w.refs)-1] = LineRef{Path: path, Value: e.Value()}
+		}
+		w.b.WriteString(inner)
+		if !array {
+			w.b.WriteString(shellString(key) + " : ")
+		}
+		if err := w.value(e.Value(), inner, path); err != nil {
 			return err
 		}
 		if i < len(elems)-1 {
-			b.WriteByte(',')
+			w.b.WriteByte(',')
 		}
-		b.WriteByte('\n')
+		w.newline()
 	}
-	b.WriteString(indent + closing)
+	w.b.WriteString(indent + closing)
 	return nil
 }
 
-func writeValue(b *strings.Builder, v bson.RawValue, indent string) error {
+func (w *shellWriter) value(v bson.RawValue, indent, path string) error {
 	switch v.Type {
 	case bson.TypeEmbeddedDocument:
-		return writeDoc(b, v.Document(), indent, false)
+		return w.doc(v.Document(), indent, path, false)
 	case bson.TypeArray:
-		return writeDoc(b, bson.Raw(v.Array()), indent, true)
+		return w.doc(bson.Raw(v.Array()), indent, path, true)
 	}
-	b.WriteString(ShellValue(v))
+	w.b.WriteString(ShellValue(v))
 	return nil
 }
 

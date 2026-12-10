@@ -570,7 +570,7 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	b.buildTable(m.schemaTop(b))
 	switch place {
 	case 0:
-		b.CurRow, b.Top, b.treeCursor, b.treeTop, b.jsonScroll = 0, 0, 0, 0, 0
+		b.CurRow, b.Top, b.treeCursor, b.treeTop, b.jsonScroll, b.jsonView = 0, 0, 0, 0, 0, 0
 	case 1:
 		b.CurRow = max(n-1, 0)
 	}

@@ -244,6 +244,9 @@ func (m *Model) do(action string, count int) tea.Cmd {
 		if v, _, ok := m.currentValue(b); ok {
 			return m.copy(valueText(v), "value copied")
 		}
+		if b.View == viewJSON {
+			return m.setMsg(noJSONField, true)
+		}
 		return m.setMsg("this document has no fields", true)
 
 	// tree
@@ -258,14 +261,14 @@ func (m *Model) do(action string, count int) tea.Cmd {
 	case "doc.next":
 		if b.CurRow < len(b.Docs)-1 {
 			b.CurRow++
-			b.jsonScroll = 0
+			b.jsonToDoc()
 		} else if !b.AtEnd {
 			return m.page(b, moveNext)
 		}
 	case "doc.prev":
 		if b.CurRow > 0 {
 			b.CurRow--
-			b.jsonScroll = 0
+			b.jsonToDoc()
 		}
 	}
 	return nil
@@ -282,7 +285,7 @@ func (m *Model) syncView(b *Buffer) {
 			}
 		}
 	case viewJSON:
-		b.jsonScroll = 0
+		b.jsonToDoc()
 	}
 }
 
@@ -300,6 +303,10 @@ func valueText(v bson.RawValue) string {
 // currentValue returns the value and dotted path under the cursor (table
 // cell or tree node).
 func (m *Model) currentValue(b *Buffer) (bson.RawValue, string, bool) {
+	if b.View == viewJSON {
+		r, ok := b.jsonField()
+		return r.Value, r.Path, ok
+	}
 	if b.View == viewTree {
 		n, ok := b.treeCurrent()
 		if !ok || n.path == "" {
@@ -375,8 +382,13 @@ func (m *Model) applySort(b *Buffer, keys []filter.SortKey) tea.Cmd {
 	return m.loadPage(b, moveFirst)
 }
 
+const noJSONField = "move the cursor to a line with a field"
+
 func (m *Model) quickFilter(b *Buffer) tea.Cmd {
 	v, path, ok := m.currentValue(b)
+	if !ok && b.View == viewJSON {
+		return m.setMsg(noJSONField, true)
+	}
 	if !ok {
 		return m.setMsg("this document does not have this field", true)
 	}

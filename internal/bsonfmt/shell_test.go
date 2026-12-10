@@ -2,6 +2,7 @@ package bsonfmt
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +74,35 @@ func TestShellValues(t *testing.T) {
 		if got != want {
 			t.Errorf("%#v:\n got %s\nwant %s", c.v, got, want)
 		}
+	}
+}
+
+func TestDocShellRefs(t *testing.T) {
+	doc, _ := bson.Marshal(bson.D{
+		{Key: "_id", Value: 1},
+		{Key: "address", Value: bson.D{{Key: "city", Value: "Izmir"}}},
+		{Key: "tags", Value: bson.A{"a", bson.D{{Key: "k", Value: "v"}}}},
+		{Key: "empty", Value: bson.D{}},
+	})
+	s, refs, err := DocShellRefs(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := DocShell(doc)
+	if s != plain {
+		t.Fatalf("DocShellRefs must print the same text as DocShell:\n%s\n%s", s, plain)
+	}
+	lines := strings.Split(s, "\n")
+	if len(refs) != len(lines) {
+		t.Fatalf("%d refs for %d lines", len(refs), len(lines))
+	}
+	want := []string{"", "_id", "address", "address.city", "", "tags", "tags.0", "tags.1", "tags.1.k", "", "", "empty", ""}
+	for i, l := range lines {
+		if refs[i].Path != want[i] {
+			t.Errorf("line %d %q: path %q, want %q", i, l, refs[i].Path, want[i])
+		}
+	}
+	if refs[3].Value.StringValue() != "Izmir" || refs[1].Value.Int32() != 1 {
+		t.Errorf("values: %v %v", refs[3].Value, refs[1].Value)
 	}
 }

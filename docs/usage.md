@@ -32,7 +32,7 @@ The mode in the bottom-left corner tells where your keys go: **NORMAL** (keys ar
 
 `tab` / `shift-tab` cycle the views of the current tab (or `:json`, `:table`, `:tree`):
 
-- **JSON** (default): documents in mongo shell format, one after another, with full `ObjectId`s and dates. `J` / `K` jump between documents, `h` / `l` scroll sideways.
+- **JSON** (default): documents in mongo shell format, one after another, with full `ObjectId`s and dates. A line cursor moves with `j` / `k`; on a field's line `=` adds it to the query, `yc` copies its value and `gf` follows an `ObjectId`. `J` / `K` jump between documents, `h` / `l` scroll sideways.
 - **Table**: one row per document, one column per field (nested fields as `a.b`). `⏎` opens the document in the tree.
 - **Tree**: each document as a foldable tree. `l` / `h` open and close, `zR` / `zM` open or close everything.
 
@@ -45,7 +45,7 @@ The query bar takes mongo shell syntax: unquoted keys, single or double quotes, 
 | `␣f` | **Query** (filter), e.g. `{status: "paid", createdAt: {$gte: ISODate("2026-01-01")}}` |
 | `␣p` | **Projection**, e.g. `{email: 1, address.city: 1}` |
 | `␣s` | **Sort**, e.g. `{createdAt: -1}`; `s` on a table column sorts by it |
-| `=` | Adds `field: value` of the cell under the cursor to the query |
+| `=` | Adds `field: value` under the cursor (table cell, tree or JSON line) to the query |
 
 While typing, field names (from the inferred schema), operators and values are suggested. `⏎` applies all fields together; a field with an error stays open and the message tells what is wrong. `␣F` / `␣P` / `␣S` clear them.
 

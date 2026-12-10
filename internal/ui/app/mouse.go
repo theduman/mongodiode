@@ -179,6 +179,10 @@ func (m *Model) click(mm tea.Mouse) tea.Cmd {
 		}
 		return nil
 	case viewJSON:
+		row := y - cr.y - 1 // first content line is the page range
+		if lines, _ := b.jsonPage(); row >= 0 && b.jsonView+row < len(lines) {
+			b.setJSONCursor(b.jsonView + row)
+		}
 		return nil
 	}
 	p := m.gridParams(b)

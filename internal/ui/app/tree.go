@@ -307,52 +307,109 @@ func (b *Buffer) jsonPage() (lines []string, starts []int) {
 	if len(b.Docs) > 0 && len(b.jsonFor) == len(b.Docs) && &b.jsonFor[0] == &b.Docs[0] {
 		return b.jsonLines, b.jsonStarts
 	}
+	var refs []bsonfmt.LineRef
 	lines, starts = nil, nil
 	for _, doc := range b.Docs {
 		starts = append(starts, len(lines))
-		s, err := bsonfmt.DocShell(doc)
+		s, r, err := bsonfmt.DocShellRefs(doc)
 		if err != nil {
-			s = err.Error()
+			s, r = err.Error(), []bsonfmt.LineRef{{}}
 		}
 		lines = append(lines, strings.Split(s, "\n")...)
+		refs = append(refs, r...)
 	}
-	b.jsonFor, b.jsonLines, b.jsonStarts, b.jsonHit = b.Docs, lines, starts, 0
+	b.jsonFor, b.jsonLines, b.jsonRefs, b.jsonStarts, b.jsonHit = b.Docs, lines, refs, starts, 0
 	return lines, starts
 }
 
-// jsonTop is the first visible line: the current document's start plus the
-// scroll inside it, clamped so the view is not scrolled past the end.
-func (b *Buffer) jsonTop(h int) int {
+// jsonCursor is the cursor's line on the page: line jsonScroll of document
+// CurRow.
+func (b *Buffer) jsonCursor() int {
 	lines, starts := b.jsonPage()
 	if len(starts) == 0 {
 		return 0
 	}
 	b.CurRow = max(0, min(b.CurRow, len(starts)-1))
-	return max(0, min(starts[b.CurRow]+b.jsonScroll, len(lines)-h))
+	end := len(lines)
+	if b.CurRow+1 < len(starts) {
+		end = starts[b.CurRow+1]
+	}
+	b.jsonScroll = max(0, min(b.jsonScroll, end-starts[b.CurRow]-1))
+	return starts[b.CurRow] + b.jsonScroll
 }
 
-// jsonAction scrolls the JSON view. The document at the top line becomes
-// the current one (J/K, yy, switching views use it).
+// setJSONCursor moves the cursor to a line of the page; the document it is
+// in becomes the current one (J/K, yy, switching views use it).
+func (b *Buffer) setJSONCursor(line int) {
+	lines, starts := b.jsonPage()
+	if len(starts) == 0 {
+		return
+	}
+	line = max(0, min(line, len(lines)-1))
+	doc := 0
+	for i, st := range starts {
+		if st <= line {
+			doc = i
+		}
+	}
+	b.CurRow, b.jsonScroll = doc, line-starts[doc]
+}
+
+// jsonToDoc puts the cursor on document CurRow's first line and shows that
+// line at the top.
+func (b *Buffer) jsonToDoc() { b.jsonScroll, b.jsonSnap = 0, true }
+
+// jsonTop is the first visible line of a view h lines high, scrolled so the
+// cursor is visible.
+func (b *Buffer) jsonTop(h int) int {
+	lines, _ := b.jsonPage()
+	cur := b.jsonCursor()
+	switch {
+	case b.jsonSnap:
+		b.jsonView, b.jsonSnap = cur, false
+	case cur < b.jsonView:
+		b.jsonView = cur
+	case cur >= b.jsonView+h:
+		b.jsonView = cur - h + 1
+	}
+	b.jsonView = max(0, min(b.jsonView, max(len(lines)-h, 0)))
+	return b.jsonView
+}
+
+// jsonField is the field on the cursor's line; ok is false on lines without
+// one (braces).
+func (b *Buffer) jsonField() (bsonfmt.LineRef, bool) {
+	cur := b.jsonCursor()
+	if cur >= len(b.jsonRefs) || b.jsonRefs[cur].Path == "" {
+		return bsonfmt.LineRef{}, false
+	}
+	return b.jsonRefs[cur], true
+}
+
+// jsonAction moves the JSON view's cursor; the view follows it.
 func (m *Model) jsonAction(b *Buffer, action string, n int) {
 	lines, _ := b.jsonPage()
 	if len(lines) == 0 {
 		return
 	}
 	h := max(m.contentHeight()-1, 1)
-	top := b.jsonTop(h)
+	b.jsonTop(h)
+	cur := b.jsonCursor()
 	switch action {
 	case "json.down":
-		top += n
+		cur += n
 	case "json.up":
-		top -= n
+		cur -= n
 	case "json.halfdown":
-		top += h / 2 * n
+		b.jsonView += h / 2 * n // the view moves with the cursor, like Vim
+		cur += h / 2 * n
 	case "json.halfup":
-		top -= h / 2 * n
+		b.jsonView = max(b.jsonView-h/2*n, 0)
+		cur -= h / 2 * n
 	case "json.top":
-		top = 0
+		cur = 0
 	case "json.bottom":
-		top = len(lines)
+		cur = len(lines) - 1
 	case "json.right":
 		b.jsonLeft += 4 * n
 	case "json.left":
@@ -363,25 +420,8 @@ func (m *Model) jsonAction(b *Buffer, action string, n int) {
 	if action == "json.right" || action == "json.left" || action == "json.home" {
 		return
 	}
-	b.jsonHit = 0 // n continues from the view, not from the last match
-	m.setJSONTop(b, top, h)
-}
-
-// setJSONTop scrolls the JSON view so line top is first; the document at the
-// top line becomes the current one.
-func (m *Model) setJSONTop(b *Buffer, top, h int) {
-	lines, starts := b.jsonPage()
-	if len(starts) == 0 {
-		return
-	}
-	top = max(0, min(top, max(len(lines)-h, 0)))
-	doc := 0
-	for i, st := range starts {
-		if st <= top {
-			doc = i
-		}
-	}
-	b.CurRow, b.jsonScroll = doc, top-starts[doc]
+	b.jsonHit = 0 // n continues from the cursor, not from the last match
+	b.setJSONCursor(cur)
 }
 
 var (
@@ -440,6 +480,7 @@ func (m *Model) renderJSON(b *Buffer, w, h int) []string {
 	}
 	b.jsonLeft = max(0, min(b.jsonLeft, widest-avail))
 	re := m.searchRe()
+	cur, focused := b.jsonCursor(), !m.focusSide && m.popup == nil
 	doc := 0
 	for i := top; i < top+rows && i < len(lines); i++ {
 		for doc+1 < len(starts) && starts[doc+1] <= i {
@@ -452,6 +493,10 @@ func (m *Model) renderJSON(b *Buffer, w, h int) []string {
 				gs = style.AccentS
 			}
 			gut = gs.Render(fmt.Sprintf("%*d ", gutW-1, doc+1))
+		}
+		if i == cur && focused {
+			out = append(out, gut+style.Cursor.Render(padTo(ansi.Cut(lines[i], b.jsonLeft, b.jsonLeft+avail), avail)))
+			continue
 		}
 		text := highlightJSON(lines[i])
 		if re != nil && re.MatchString(lines[i]) {

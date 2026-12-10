@@ -40,7 +40,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | Keys | Action |
 |------|--------|
 | `yy` | Copy document (shell format) |
-| `yc` | Copy value |
+| `yc` | Copy value / Copy the value on the line |
 
 ## z — tree folds
 
@@ -82,6 +82,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `<ctrl+f>` | Next page |
 | `<ctrl+b>` | Previous page |
 | `r` | Refresh |
+| `=` | Add to Query: field = this value |
 | `/` | Search page |
 | `n` | Next match |
 | `N` | Previous match |
@@ -105,7 +106,6 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 
 | Keys | Action |
 |------|--------|
-| `=` | Add to Query: field = this value |
 | `K` | Full value + BSON type |
 
 ## Table

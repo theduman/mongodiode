@@ -992,3 +992,64 @@ func TestHalfScreenScrollsView(t *testing.T) {
 		}
 	}
 }
+
+// The JSON view has a line cursor: yc copies the field's value under it and
+// = adds the field to the query, like in the table and the tree.
+func TestJSONLineCursor(t *testing.T) {
+	h := newHarness(t)
+	h.run(h.m.openColl("fake", "shop", "orders", false, "")) // JSON is the default view
+	b := h.m.curBuf()
+	h.keys("y", "c")
+	if !strings.Contains(h.m.msg, "field") {
+		t.Fatalf("yc on the opening brace should say to move to a field: %q", h.m.msg)
+	}
+	h.keys("j", "j", "j") // "status" : "new"
+	h.keys("y", "c")
+	if h.clip != "new" {
+		t.Fatalf("yc: %q", h.clip)
+	}
+	h.keys("j", "j", "j") // "sku" : "A" inside items[0]
+	h.keys("y", "c")
+	if h.clip != "A" {
+		t.Fatalf("yc nested: %q", h.clip)
+	}
+	h.keys("=")
+	if !strings.Contains(b.Query, `items.0.sku`) || !strings.Contains(b.Query, `"A"`) {
+		t.Fatalf("= nested: %s", b.Query)
+	}
+	h.keys("space", "F")
+
+	// the cursor moves into the next document
+	_, starts := b.jsonPage()
+	for range starts[1] {
+		h.keys("j")
+	}
+	if b.CurRow != 1 {
+		t.Fatalf("cursor on document 2's first line: cur=%d", b.CurRow)
+	}
+	h.keys("j", "j", "j", "=") // document 2's status
+	if b.Query != `{status: "paid"}` {
+		t.Fatalf("= on document 2: %s", b.Query)
+	}
+
+	// a click puts the cursor on the line
+	h.keys("space", "F")
+	h.screen()
+	cr := h.m.contentRect()
+	h.click(cr.x+10, cr.y+1+3) // 4th line of the first document: status
+	h.keys("y", "c")
+	if h.clip != "new" {
+		t.Fatalf("click then yc: %q", h.clip)
+	}
+
+	// ctrl+d moves the view and the cursor by half a screen
+	h.src.est = 5000
+	h.run(h.m.loadPage(b, moveFirst))
+	h.screen()
+	half := (h.m.contentHeight() - 1) / 2
+	h.keys("ctrl+d")
+	h.screen()
+	if b.jsonCursor() != half || b.jsonView != half {
+		t.Fatalf("ctrl+d: cursor=%d view=%d, want %d", b.jsonCursor(), b.jsonView, half)
+	}
+}

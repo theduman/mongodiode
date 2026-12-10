@@ -60,7 +60,7 @@ func (m *Model) searchCount(b *Buffer) (cur, total int) {
 		lines, _ := b.jsonPage()
 		at := b.jsonHit - 1
 		if at < 0 {
-			at = b.jsonTop(max(m.contentHeight()-1, 1))
+			at = b.jsonCursor()
 		}
 		for i, l := range lines {
 			if re.MatchString(l) {
@@ -130,9 +130,9 @@ func (m *Model) jumpJSON(b *Buffer, dir int) tea.Cmd {
 	top := b.jsonTop(h)
 	cur := b.jsonHit - 1
 	if cur < 0 {
-		cur = top
+		cur = b.jsonCursor()
 		if dir > 0 {
-			cur-- // the first visible line counts too
+			cur-- // the cursor's line counts too
 		}
 	}
 	n := len(lines)
@@ -143,8 +143,9 @@ func (m *Model) jumpJSON(b *Buffer, dir int) tea.Cmd {
 			continue
 		}
 		b.jsonHit = idx + 1
+		b.setJSONCursor(idx)
 		if idx < top || idx >= top+h {
-			m.setJSONTop(b, idx-h/3, h)
+			b.jsonView = max(idx-h/3, 0)
 		}
 		avail := m.mainRect().w - len(fmt.Sprint(len(b.Docs))) - 2
 		col := ansi.StringWidth(lines[idx][:loc[0]])
