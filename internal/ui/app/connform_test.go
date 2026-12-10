@@ -368,3 +368,55 @@ func TestConnFormRenameSaveFails(t *testing.T) {
 		t.Fatalf("rename: err=%q passwords=%v", f.err, h.store.passwords)
 	}
 }
+
+// An edited connection whose hosts or user changed must not send its saved
+// password to the new target: without a new one it has none.
+func TestConnFormNewTargetDropsPassword(t *testing.T) {
+	edit := func(h *harness) *connForm {
+		h.keys("space", "c", "ctrl+e")
+		return h.m.popup.(*connForm)
+	}
+	const warn = "hosts or user changed: the saved password is not used"
+
+	// only the options or the database changed: the saved password is used
+	h := newHarness(t)
+	h.store.passwords["fake"] = "old"
+	f := edit(h)
+	f.fields[ffURI].in.SetValue("mongodb://127.0.0.1:27017/shop?tls=true")
+	h.keys("ctrl+t")
+	if last := h.dialed[len(h.dialed)-1]; last.NoSavedPassword || last.Name != "fake" {
+		t.Fatalf("same target must use the saved password: %+v", last)
+	}
+
+	for _, uri := range []string{"mongodb://other.example.com:27017", "mongodb://127.0.0.1:27018", "mongodb://admin@127.0.0.1:27017", "mongodb+srv://127.0.0.1"} {
+		h := newHarness(t)
+		h.store.passwords["fake"] = "old"
+		f := edit(h)
+		f.fields[ffURI].in.SetValue(uri)
+		if s := h.screen(); !strings.Contains(s, warn) {
+			t.Fatalf("%s: the form must say the password is not used:\n%s", uri, s)
+		}
+		h.keys("ctrl+t")
+		if last := h.dialed[len(h.dialed)-1]; !last.NoSavedPassword || last.Password != "" {
+			t.Fatalf("%s: test must not use the saved password: %+v", uri, last)
+		}
+		h.keys("enter")
+		if h.m.popup != nil || len(h.store.passwords) != 0 {
+			t.Fatalf("%s: saving must drop the old password: err=%q %v", uri, f.err, h.store.passwords)
+		}
+	}
+
+	// a new password for the new target is saved, and no warning shows
+	h = newHarness(t)
+	h.store.passwords["fake"] = "old"
+	f = edit(h)
+	f.fields[ffURI].in.SetValue("mongodb://reader@other.example.com:27017")
+	f.fields[ffPassword].in.SetValue("new")
+	if s := h.screen(); strings.Contains(s, warn) {
+		t.Fatalf("a typed password must not warn:\n%s", s)
+	}
+	h.keys("enter")
+	if h.store.passwords["fake"] != "new" {
+		t.Fatalf("new password: err=%q %v", f.err, h.store.passwords)
+	}
+}

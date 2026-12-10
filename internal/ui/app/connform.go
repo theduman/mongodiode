@@ -58,7 +58,8 @@ type formField struct {
 }
 
 type connForm struct {
-	orig   string // name of the edited connection; "" = new connection
+	orig   string            // name of the edited connection; "" = new connection
+	from   config.Connection // the edited connection as saved
 	fields []formField
 	focus  int
 	err    string
@@ -101,7 +102,7 @@ func newConnForm(c config.Connection, orig string) *connForm {
 	if c.MCP {
 		mcp = "on"
 	}
-	f := &connForm{orig: orig, fields: []formField{
+	f := &connForm{orig: orig, from: c, fields: []formField{
 		mk("Name", c.Name, ""),
 		mk("URI", uri, "mongodb://user@host:27017/?tls=true · put the password below, not in the URI"),
 		mk("Password", "", pwHint+" (stored in the OS keyring)"),
@@ -194,14 +195,46 @@ func (f *connForm) dialConn() (config.Connection, error) {
 	if err != nil {
 		return c, err
 	}
-	if c.Password == "" && f.orig != "" {
-		c.Name = f.orig // the saved password is stored under the old name
-	}
 	// Check fills in defaults (~ in caFile, read preference) in the slice:
-	// return that copy, so the test dials what saving would store.
+	// use that copy, so the test dials what saving would store.
 	conns := []config.Connection{c}
 	err = config.Check(conns)
-	return conns[0], err
+	c = conns[0]
+	if c.Password == "" && f.orig != "" {
+		if f.newTarget(c) {
+			c.NoSavedPassword = true
+		} else {
+			c.Name = f.orig // the saved password is stored under the old name
+		}
+	}
+	return c, err
+}
+
+// newTarget reports whether c goes to other hosts or another user than the
+// edited connection: its saved password must not be sent there.
+func (f *connForm) newTarget(c config.Connection) bool {
+	return f.orig != "" && uriTarget(c.URI) != uriTarget(f.from.URI)
+}
+
+// uriTarget is the scheme, user and hosts of a connection URI: everything
+// before the database and the options.
+func uriTarget(uri string) string {
+	i := strings.Index(uri, "://")
+	if i < 0 {
+		return uri
+	}
+	end := strings.IndexAny(uri[i+3:], "/?")
+	if end < 0 {
+		return uri
+	}
+	return uri[:i+3+end]
+}
+
+// dropsPassword reports whether the form, as typed, would not use the
+// edited connection's saved password because its target changed.
+func (f *connForm) dropsPassword() bool {
+	c, err := f.dialConn()
+	return err == nil && c.NoSavedPassword
 }
 
 // testConn connects with the form's current values without saving them.
@@ -297,15 +330,19 @@ func (m *Model) saveForm(f *connForm) tea.Cmd {
 	pw := c.Password
 	c.Password = ""
 	conns := slices.Clone(m.opts.Conns)
-	if i := slices.IndexFunc(conns, func(x config.Connection) bool { return x.Name == f.orig }); f.orig != "" && i >= 0 {
+	i := slices.IndexFunc(conns, func(x config.Connection) bool { return x.Name == f.orig })
+	if f.orig != "" && i >= 0 {
 		conns[i] = c
 	} else {
-		conns = append(conns, c)
+		conns, i = append(conns, c), len(conns)
 	}
 	if err := config.Check(conns); err != nil {
 		f.err = err.Error()
 		return nil
 	}
+	// hosts or user changed without a new password: the saved one is not
+	// carried over to the new target
+	drop := pw == "" && f.newTarget(conns[i])
 	// A renamed connection gets its password under the new name first; the
 	// old entry is removed only once the file is saved, so a failed save
 	// leaves the old connection with its password.
@@ -315,6 +352,11 @@ func (m *Model) saveForm(f *connForm) tea.Cmd {
 	case pw != "":
 		if err := st.SetPassword(c.Name, pw); err != nil {
 			f.err = "cannot save the password: " + err.Error()
+			return nil
+		}
+	case drop && renamed:
+		if err := st.DeletePassword(c.Name); err != nil { // a stale entry under the new name
+			f.err = "cannot remove a saved password: " + err.Error()
 			return nil
 		}
 	case renamed:
@@ -331,7 +373,7 @@ func (m *Model) saveForm(f *connForm) tea.Cmd {
 		return nil
 	}
 	msg, msgErr := "saved: "+c.Name, false
-	if renamed {
+	if renamed || drop {
 		if err := st.DeletePassword(f.orig); err != nil {
 			msg, msgErr = "saved: "+c.Name+"; cannot remove the old password entry: "+err.Error(), true
 		}
@@ -450,6 +492,8 @@ func (m *Model) renderForm(f *connForm, w, h int) string {
 		lines = append(lines, style.ErrorText.Render(ansi.Truncate(f.err, inner, "…")))
 	case f.ok != "":
 		lines = append(lines, style.OK.Render(ansi.Truncate("✓ "+f.ok, inner, "…")))
+	case f.dropsPassword():
+		lines = append(lines, style.WarnText.Render(ansi.Truncate("⚠ hosts or user changed: the saved password is not used; type it again (empty: no password)", inner, "…")))
 	default:
 		lines = append(lines, style.Dim.Render(ansi.Truncate(f.fields[f.focus].hint, inner, "…")))
 	}

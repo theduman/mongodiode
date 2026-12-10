@@ -41,7 +41,7 @@ A CA file (`tlsCAFile` in the URI or `caFile`) is required: without one, any cer
 mongodiode passwd prod     # asks for the password and saves it to the OS keyring
 ```
 
-The URI then only names the user (`mongodb://reader@…`); the password is added when connecting. In the connection form the password field saves to the keyring too; leaving it empty keeps the saved one.
+The URI then only names the user (`mongodb://reader@…`); the password is added when connecting. In the connection form the password field saves to the keyring too; leaving it empty keeps the saved one. If you change the hosts or the user in the URI, the saved password is not sent to the new target: type it again (empty means no password). The form says so. Saved passwords are stored by connection name, so two config files (`-config`) with a connection of the same name share one.
 
 !!! warning "Password in the URI"
     A password written into the URI (`mongodb://reader:secret@…`) works, but it is stored in plain text in the connections file. mongodiode warns about it at start and on every connect. Move it to the keyring with `mongodiode passwd <name>`.

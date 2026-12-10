@@ -39,6 +39,10 @@ type Connection struct {
 	// Password is never saved to the file. It is only set for a connection
 	// that is being edited and not saved yet; otherwise the OS keyring is used.
 	Password string `yaml:"-"`
+	// NoSavedPassword makes an empty Password mean "no password" instead of
+	// "the one in the keyring": an edited connection whose hosts or user
+	// changed must not send its saved password to the new target.
+	NoSavedPassword bool `yaml:"-"`
 }
 
 type File struct {

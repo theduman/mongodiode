@@ -29,7 +29,7 @@ type Connector func(ctx context.Context, c config.Connection) (Source, error)
 // OS keyring unless the connection carries one (an unsaved form).
 func MongoConnector(ctx context.Context, c config.Connection) (Source, error) {
 	pw := c.Password
-	if pw == "" {
+	if pw == "" && !c.NoSavedPassword {
 		var err error
 		if pw, err = config.Password(c.Name); err != nil {
 			return nil, err
