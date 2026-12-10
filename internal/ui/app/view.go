@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/theduman/mongodiode/internal/tuikit/spin"
 	"image/color"
 	"strings"
 
@@ -159,7 +160,7 @@ type tabItem struct{ x0, x1, idx int }
 func (m *Model) tabLabel(i int) string {
 	b := m.buffers[i]
 	if b.Loading {
-		return fmt.Sprintf(" %d %s ● ", i+1, b.Title())
+		return fmt.Sprintf(" %d %s %s ", i+1, b.Title(), spin.Frame(m.opts.Now()))
 	}
 	return fmt.Sprintf(" %d %s ", i+1, b.Title())
 }
@@ -294,7 +295,8 @@ func (m *Model) renderMain() []string {
 	case b.Err != nil && len(b.Docs) == 0:
 		return append(lines, "", style.ErrorText.Render(" "+b.Err.Error()))
 	case b.Loading && len(b.Docs) == 0:
-		return append(lines, "", style.Dim.Render(" loading… (esc: cancel)"))
+		now := m.opts.Now()
+		return append(lines, "", style.Dim.Render(" "+spin.Frame(now)+" loading… "+spin.Elapsed(now.Sub(b.busySince))+" (esc: cancel)"))
 	}
 	switch b.View {
 	case viewTree:
@@ -338,7 +340,8 @@ func (m *Model) renderStatus() string {
 		parts = append(parts, st.Render(" "+b.FullName()), sep+st.Render(b.View.String()), sep+st.Render(b.rangeText()))
 		switch {
 		case b.running():
-			parts = append(parts, sep+st.Foreground(style.Yellow).Render("running… esc: cancel"))
+			now := m.opts.Now()
+			parts = append(parts, sep+st.Foreground(style.Yellow).Render(spin.Frame(now)+" "+spin.Elapsed(now.Sub(b.busySince))+" · esc: cancel"))
 		case b.Elapsed > 0:
 			parts = append(parts, sep+st.Foreground(style.FgMuted).Render(fmt.Sprintf("%d ms", b.Elapsed.Milliseconds())))
 		}

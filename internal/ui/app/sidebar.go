@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/theduman/mongodiode/internal/tuikit/spin"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -67,10 +68,25 @@ func (m *Model) sideNodes() []node {
 	return out
 }
 
+const loadingNote = "loading…"
+
+// sideLoading reports whether the sidebar shows something still loading.
+func (m *Model) sideLoading() bool {
+	if !m.sideVisible {
+		return false
+	}
+	for _, nd := range m.sideNodes() {
+		if nd.kind == nodeNote && nd.label == loadingNote {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Model) connNodes(out []node, conn string) []node {
 	colls, ok := m.colls[conn]
 	if !ok {
-		return append(out, node{kind: nodeNote, depth: 1, conn: conn, label: "loading…"})
+		return append(out, node{kind: nodeNote, depth: 1, conn: conn, label: loadingNote})
 	}
 	if len(m.dbs[conn]) == 0 {
 		return append(out, node{kind: nodeNote, depth: 1, conn: conn, label: "(no databases)"})
@@ -97,7 +113,7 @@ func (m *Model) connNodes(out []node, conn string) []node {
 			}
 			cm := m.meta[metaKey(conn, db, c.name)]
 			if cm == nil {
-				out = append(out, node{kind: nodeNote, depth: 3, conn: conn, label: "loading…"})
+				out = append(out, node{kind: nodeNote, depth: 3, conn: conn, label: loadingNote})
 				continue
 			}
 			for _, ix := range cm.indexes {
@@ -275,7 +291,11 @@ func (m *Model) renderNode(nd node, w int, sel bool) string {
 	if b := m.curBuf(); b != nil && nd.kind == nodeColl && b.DB == nd.db && b.Coll == nd.coll && b.Conn == nd.conn {
 		ls = ls.Foreground(style.Accent)
 	}
-	left := strings.Repeat("  ", nd.depth) + icon + nd.label
+	label := nd.label
+	if nd.kind == nodeNote && label == loadingNote {
+		label = spin.Frame(m.opts.Now()) + " " + label
+	}
+	left := strings.Repeat("  ", nd.depth) + icon + label
 	tag := nd.tag
 	avail := w - 2 - ansi.StringWidth(tag)
 	if ansi.StringWidth(left) > avail {

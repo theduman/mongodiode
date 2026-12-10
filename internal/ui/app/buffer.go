@@ -91,10 +91,11 @@ type Buffer struct {
 	jsonStarts []int
 	jsonHit    int // 1 + line of the current search match; 0 = none
 
-	Loading bool
-	Err     error
-	Seq     int
-	Elapsed time.Duration
+	Loading   bool
+	Err       error
+	Seq       int
+	Elapsed   time.Duration
+	busySince time.Time // when the running load or count started (zero: none)
 
 	// cancel funcs of the running page load / exact count (nil = none)
 	loadCancel, countCancel context.CancelFunc
@@ -125,6 +126,9 @@ func (b *Buffer) newCountCtx() context.Context {
 
 // running reports whether a page load or count of b is in flight.
 func (b *Buffer) running() bool { return b.loadCancel != nil || b.countCancel != nil }
+
+// busy reports whether b waits for anything.
+func (b *Buffer) busy() bool { return b.Loading || b.running() }
 
 // cancelQueries stops b's running queries (the server kills an operation
 // whose client goes away) and drops their late results. Paging only changes

@@ -13,7 +13,7 @@ Press `?` at any time for every key; the same list is on the [Keys](keys.md) pag
 | Area | What it shows |
 |------|---------------|
 | Title bar | Active connection and database, topology, TLS / RW badges, MongoDB version |
-| Tabs | One tab (buffer) per opened collection; `●` while a query runs |
+| Tabs | One tab (buffer) per opened collection; a spinner (`⠹`) while a query runs |
 | Sidebar | Every open connection as a tree: databases → collections (with estimated documents) → indexes and the inferred schema |
 | Query bar | Query, Projection, Sort, Skip and Limit of the current tab |
 | View switcher | **JSON**, **Table** or **Tree**, and the page buttons ◀ ▶ |

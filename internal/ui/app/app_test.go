@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/theduman/mongodiode/internal/tuikit/spin"
 	"image/color"
 	"reflect"
 	"regexp"
@@ -180,6 +181,7 @@ func newHarness(t *testing.T) *harness {
 		Clipboard: func(s string) error { h.clip = s; return nil },
 		Now:       func() time.Time { return h.now },
 	})
+	spinTick = func() tea.Cmd { return nil } // the test clock stands still
 	h.send(tea.WindowSizeMsg{Width: 130, Height: 32})
 	h.run(h.m.Init())
 	return h
@@ -1051,5 +1053,41 @@ func TestJSONLineCursor(t *testing.T) {
 	h.screen()
 	if b.jsonCursor() != half || b.jsonView != half {
 		t.Fatalf("ctrl+d: cursor=%d view=%d, want %d", b.jsonCursor(), b.jsonView, half)
+	}
+}
+
+// While a query runs, a spinner turns in the tab, the status bar and the
+// empty grid, next to the time the query has been running.
+func TestSpinnerWhileQueryRuns(t *testing.T) {
+	h := newHarness(t)
+	ticks := 0
+	spinTick = func() tea.Cmd { ticks++; return nil }
+	h.m.spinning = false // the stub never sends the tick that would clear it
+	h.src.block = true
+	h.keys(":")
+	h.typeText("e orders")
+	h.keys("enter")
+	if ticks != 1 {
+		t.Fatalf("a running query starts the spinner once: %d ticks", ticks)
+	}
+	h.send(spinMsg{})
+	if ticks != 2 {
+		t.Fatalf("the spinner keeps turning while the query runs: %d ticks", ticks)
+	}
+	h.now = h.now.Add(2300 * time.Millisecond)
+	s := h.screen()
+	f := spin.Frame(h.now)
+	for _, want := range []string{" 1 orders " + f + " ", f + " 2.3s · esc: cancel", f + " loading… 2.3s (esc: cancel)"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q:\n%s", want, s)
+		}
+	}
+	h.keys("esc")
+	h.send(spinMsg{})
+	if ticks != 2 {
+		t.Fatalf("the spinner stops with the query: %d ticks", ticks)
+	}
+	if s := h.screen(); strings.Contains(s, "esc: cancel") || strings.Contains(s, f) {
+		t.Fatalf("spinner left on screen:\n%s", s)
 	}
 }

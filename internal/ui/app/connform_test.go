@@ -169,7 +169,7 @@ func TestCancelRunningQuery(t *testing.T) {
 	// a page move that never finishes: esc stops it and keeps the page
 	h.src.block = true
 	h.keys("ctrl+f")
-	if !b.Loading || !strings.Contains(h.screen(), "running… esc: cancel") {
+	if !b.Loading || !strings.Contains(h.screen(), "esc: cancel") {
 		t.Fatalf("should be running:\n%s", h.screen())
 	}
 	h.keys("esc")
