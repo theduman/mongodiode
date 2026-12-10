@@ -519,6 +519,15 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	b.Loading = false
 	if msg.err != nil {
 		b.Err = msg.err
+		if msg.move == moveFirst || msg.move == moveReload {
+			// The query, projection or sort changed before it ran: the
+			// previous documents must not stay on screen, or be copied,
+			// under it. A failed next/previous page keeps them: the offset
+			// only moves on success.
+			b.Docs = nil
+			b.buildTable(m.schemaTop(b))
+			b.CurRow, b.Top, b.treeCursor, b.treeTop, b.jsonScroll, b.jsonView = 0, 0, 0, 0, 0, 0
+		}
 		return m.setMsg(msg.err.Error(), true)
 	}
 	b.Elapsed = msg.elapsed

@@ -4,6 +4,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- Fixed: when a new query, projection or sort failed to load, the previous documents stayed on screen (and could be copied) under it. They are now cleared and the error is shown. A failed next/previous page still keeps the current page.
 - Fixed: renaming a connection moved its saved password before writing the file. If writing failed, the connection kept its old name while the password sat under the new one. Now the password is copied first and the old entry removed only after the file is saved.
 - Fixed: testing a connection in the form (`ctrl+t`) now uses the same defaults as saving: `~/` in the CA file is expanded and the default read preference applies.
 - A spinner turns while a query runs, in the tab, in the status bar next to the running time (`⠹ 2.3s · esc: cancel`) and on an empty page while it loads; the sidebar's `loading…` lines spin too. It only redraws while something runs.

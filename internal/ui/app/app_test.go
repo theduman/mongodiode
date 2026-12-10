@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/theduman/mongodiode/internal/tuikit/spin"
 	"image/color"
@@ -32,6 +33,7 @@ type fakeSource struct {
 	stopped   chan struct{} // receives one value per cancelled blocking call
 	listedDBs int           // Databases calls
 	estHang   string        // Estimated on this collection waits until its context ends
+	findErr   error         // returned by Find when set
 }
 
 func (f *fakeSource) wait(ctx context.Context) error {
@@ -95,6 +97,9 @@ func fakeDocs(coll string, n int) []bson.Raw {
 func (f *fakeSource) Find(ctx context.Context, _, coll string, q readonly.FindQuery) ([]bson.Raw, error) {
 	if f.block {
 		return nil, f.wait(ctx)
+	}
+	if f.findErr != nil {
+		return nil, f.findErr
 	}
 	f.finds = append(f.finds, q)
 	return fakeDocs(coll, f.size(coll, int(q.Limit))), nil
@@ -1094,5 +1099,30 @@ func TestSpinnerWhileQueryRuns(t *testing.T) {
 	}
 	if s := h.screen(); strings.Contains(s, "esc: cancel") || strings.Contains(s, f) {
 		t.Fatalf("spinner left on screen:\n%s", s)
+	}
+}
+
+// A query that fails to load must not leave the previous documents on
+// screen (and copyable) under it; a failed next page keeps the current one.
+func TestFailedLoadDropsOldDocs(t *testing.T) {
+	h := newHarness(t)
+	h.run(h.m.openColl("fake", "shop", "orders", false, ""))
+	b := h.m.curBuf()
+	h.src.findErr = errors.New("lost connection")
+	h.keys("ctrl+f")
+	if len(b.Docs) == 0 {
+		t.Fatalf("a failed next page must keep the current documents")
+	}
+	h.run(h.m.applyQuery(b, `{status: "paid"}`, ""))
+	if b.Query != `{status: "paid"}` || len(b.Docs) != 0 {
+		t.Fatalf("failed query: query=%s docs=%d", b.Query, len(b.Docs))
+	}
+	h.clip = ""
+	h.keys("y", "y")
+	if h.clip != "" {
+		t.Fatalf("a document of the old result was copied: %q", h.clip)
+	}
+	if s := h.screen(); !strings.Contains(s, "lost connection") {
+		t.Fatalf("the error must be shown:\n%s", s)
 	}
 }
