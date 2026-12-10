@@ -11,6 +11,7 @@ import (
 
 	"github.com/theduman/mongodiode/internal/bsonfmt"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 // ---------------------------------------------------------------- tree view
@@ -247,7 +248,7 @@ func (m *Model) renderTree(b *Buffer, w, h int) []string {
 				arrow = "▾ "
 			}
 		}
-		key := strings.Repeat("  ", n.depth) + arrow + n.key
+		key := strings.Repeat("  ", n.depth) + arrow + termtext.Line(n.key)
 		val := ""
 		switch {
 		case n.path == "":

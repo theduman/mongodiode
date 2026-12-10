@@ -14,6 +14,7 @@ import (
 	"github.com/theduman/mongodiode/internal/tuikit/keys"
 	"github.com/theduman/mongodiode/internal/tuikit/picker"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 type lipglossStyle = lipgloss.Style
@@ -75,6 +76,12 @@ func (m *Model) render() string {
 	if m.width < 20 || m.height < 10 {
 		return "window too small"
 	}
+	// Database text is made visible where it enters the UI (termtext.Line /
+	// Block); Frame drops any escape sequence that still slipped through.
+	return termtext.Frame(m.compose())
+}
+
+func (m *Model) compose() string {
 	lines := []string{m.renderTitle()}
 	tabs, _ := m.renderTabs()
 	lines = append(lines, tabs)
@@ -126,13 +133,13 @@ func (m *Model) render() string {
 func (m *Model) renderTitle() string {
 	left := style.Title.Render(" 🍃 " + m.sideTitle())
 	if b := m.curBuf(); b != nil {
-		left += style.Dim.Render(" ▸ ") + style.Base.Render(b.FullName())
+		left += style.Dim.Render(" ▸ ") + style.Base.Render(termtext.Line(b.FullName()))
 	}
 	var badges []string
 	if src := m.sources[m.active]; src != nil {
 		info := src.ServerInfo()
 		c := src.Conn()
-		badges = append(badges, style.Muted.Render(info.Topology))
+		badges = append(badges, style.Muted.Render(termtext.Line(info.Topology)))
 		switch {
 		case info.TLS:
 			badges = append(badges, style.OK.Render("TLS"))
@@ -145,7 +152,7 @@ func (m *Model) renderTitle() string {
 		case info.RWUser():
 			badges = append(badges, style.Warn.Render(" ⚠ RW user "))
 		}
-		badges = append(badges, style.Dim.Render("MongoDB "+info.Version))
+		badges = append(badges, style.Dim.Render("MongoDB "+termtext.Line(info.Version)))
 	}
 	right := strings.Join(badges, " ") + " "
 	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
@@ -337,7 +344,7 @@ func (m *Model) renderStatus() string {
 		parts = append(parts, st.Render(" sidebar"))
 	}
 	if b := m.curBuf(); b != nil {
-		parts = append(parts, st.Render(" "+b.FullName()), sep+st.Render(b.View.String()), sep+st.Render(b.rangeText()))
+		parts = append(parts, st.Render(" "+termtext.Line(b.FullName())), sep+st.Render(b.View.String()), sep+st.Render(b.rangeText()))
 		switch {
 		case b.running():
 			now := m.opts.Now()

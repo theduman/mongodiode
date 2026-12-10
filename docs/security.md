@@ -8,6 +8,7 @@ mongodiode promises one thing above all: **it cannot change a database**, from t
 2. **No server-side JavaScript.** `$where`, `$function`, `$accumulator` and `$expr` are refused in filters, projections and sorts, at any depth. The check runs on the exact BSON that would be sent, so quoting, unicode escapes, nesting under `$not` / `$elemMatch` / `$or`, or any Go type carrying the document cannot slip one through.
 3. **Gentle reads.** Connections read from secondaries by default (`secondaryPreferred`), so browsing keeps load off the primary, and `find` never lets a sort spill to disk on the server (`allowDiskUse: false`, also on MongoDB 6.0+ where the server would allow it by default). A sort on an unindexed field that does not fit the server's memory limit fails with a clear message instead of loading the server.
 4. **Database scope (MCP).** A connection with a `database` cannot reach any other database.
+5. **Terminal safety.** Values, field names, collection and index names and error messages come from the database and could hold escape sequences (colors, hyperlinks, clipboard writes, screen clears) or other control characters. The app shows them as visible symbols (`␛`, `␇`, …) instead of passing them to the terminal, and drops any escape sequence other than its own colors from the screen before it is drawn.
 
 ## Tested against a real server
 

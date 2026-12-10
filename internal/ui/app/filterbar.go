@@ -15,6 +15,7 @@ import (
 	"github.com/theduman/mongodiode/internal/filter"
 	"github.com/theduman/mongodiode/internal/readonly"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 	"github.com/theduman/mongodiode/internal/tuikit/textinput"
 )
 
@@ -417,12 +418,12 @@ func (m *Model) fieldItems(b *Buffer) []compItem {
 			if cm.indexed(f.Path) {
 				detail += " · ⚡"
 			}
-			items = append(items, compItem{text: filter.Key(f.Path) + ": ", label: f.Path, detail: detail, kind: 'f'})
+			items = append(items, compItem{text: filter.Key(f.Path) + ": ", label: termtext.Line(f.Path), detail: detail, kind: 'f'})
 		}
 		return items
 	}
 	for _, c := range b.Columns {
-		items = append(items, compItem{text: filter.Key(c) + ": ", label: c, kind: 'f'})
+		items = append(items, compItem{text: filter.Key(c) + ": ", label: termtext.Line(c), kind: 'f'})
 	}
 	return items
 }
@@ -441,7 +442,7 @@ func pageValues(b *Buffer, path string) []compItem {
 			continue
 		}
 		seen[txt] = true
-		items = append(items, compItem{text: txt, label: txt, detail: bsonfmt.TypeName(v), kind: 'v'})
+		items = append(items, compItem{text: txt, label: termtext.Line(txt), detail: bsonfmt.TypeName(v), kind: 'v'})
 		if len(items) == 20 {
 			break
 		}

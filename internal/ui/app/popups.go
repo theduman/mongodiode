@@ -13,6 +13,7 @@ import (
 	"github.com/theduman/mongodiode/internal/tuikit/keys"
 	"github.com/theduman/mongodiode/internal/tuikit/picker"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 type pickerKind int
@@ -60,12 +61,12 @@ func (m *Model) openCollPicker() tea.Cmd {
 			continue
 		}
 		for _, c := range colls {
-			label := c.full()
+			label := termtext.Line(c.full())
 			if len(conns) > 1 {
 				label = conn + " · " + label
 			}
 			// only the collection name is searched, not the connection or database
-			it := picker.Item{Label: label, MatchFrom: len(label) - len(c.name), Value: collValue{conn, c.db, c.name}}
+			it := picker.Item{Label: label, MatchFrom: len(label) - len(termtext.Line(c.name)), Value: collValue{conn, c.db, c.name}}
 			switch {
 			case c.view:
 				it.Detail = "view"
@@ -114,7 +115,7 @@ func (m *Model) openBufferPicker() {
 		if b == nil {
 			continue
 		}
-		it := picker.Item{Label: fmt.Sprintf("%d %s", i+1, b.Title()), Detail: b.Conn + " · " + b.FullName(), Value: b.ID}
+		it := picker.Item{Label: fmt.Sprintf("%d %s", i+1, b.Title()), Detail: b.Conn + " · " + termtext.Line(b.FullName()), Value: b.ID}
 		if b.Query != "" {
 			it.Detail += " · " + b.Query
 		}
@@ -158,7 +159,7 @@ func (m *Model) openFollowPicker(b *Buffer, oid, field string) {
 	var items []picker.Item
 	for _, c := range m.colls[b.Conn] {
 		if c.db == b.DB && !c.view {
-			items = append(items, picker.Item{Label: c.name, Value: collValue{b.Conn, c.db, c.name}})
+			items = append(items, picker.Item{Label: termtext.Line(c.name), Value: collValue{b.Conn, c.db, c.name}})
 		}
 	}
 	title := fmt.Sprintf("%s → which collection? (_id = %s…)", field, oid[:6])
@@ -178,7 +179,7 @@ func (m *Model) openSchemaFor(conn, db, coll string) {
 	lines := []string{style.Dim.Render(fmt.Sprintf("%d documents sampled (first and last half by _id) · :resample to refresh", cm.schema.Docs)), ""}
 	pathW := 10
 	for _, f := range cm.schema.Fields {
-		pathW = max(pathW, min(ansi.StringWidth(f.Path), 36))
+		pathW = max(pathW, min(ansi.StringWidth(termtext.Line(f.Path)), 36))
 	}
 	lines = append(lines, style.Header.Render(padTo("Field", pathW))+"  "+style.Header.Render(padTo("Seen", 6))+"  "+style.Header.Render("Types"))
 	for _, f := range cm.schema.Fields {
@@ -195,15 +196,16 @@ func (m *Model) openSchemaFor(conn, db, coll string) {
 			types = append(types, fmt.Sprintf("%s %d%%", t, (c*100+occ/2)/max(occ, 1)))
 		}
 		sort.Strings(types)
-		name := padTo(ansi.Truncate(f.Path, pathW, "…"), pathW)
+		path := termtext.Line(f.Path) // field names come from the documents
+		name := padTo(ansi.Truncate(path, pathW, "…"), pathW)
 		ns := style.Base
 		if cm.indexed(f.Path) {
 			ns = lipglossFg(style.Yellow)
-			name = padTo(ansi.Truncate("⚡"+f.Path, pathW, "…"), pathW)
+			name = padTo(ansi.Truncate("⚡"+path, pathW, "…"), pathW)
 		}
 		lines = append(lines, ns.Render(name)+"  "+style.Muted.Render(padTo(fmt.Sprintf("%d%%", pct), 6))+"  "+strings.Join(types, ", "))
 	}
-	m.popup = &textPopup{title: "Schema — " + db + "." + coll, lines: lines}
+	m.popup = &textPopup{title: "Schema — " + termtext.Line(db+"."+coll), lines: lines}
 }
 
 func (m *Model) openIndexes(b *Buffer) { m.openIndexesFor(b.Conn, b.DB, b.Coll) }
@@ -218,16 +220,16 @@ func (m *Model) openIndexesFor(conn, db, coll string) {
 	for _, ix := range cm.indexes {
 		var keys []string
 		for _, k := range ix.Keys {
-			keys = append(keys, k.Field+": "+k.Dir)
+			keys = append(keys, termtext.Line(k.Field+": "+k.Dir))
 		}
 		u := ""
 		if ix.Unique {
 			u = style.Warn.Render(" unique ")
 		}
-		lines = append(lines, lipglossFg(style.Yellow).Render("⚡ "+ix.Name)+"  "+style.Base.Render("{ "+strings.Join(keys, ", ")+" }")+" "+u)
+		lines = append(lines, lipglossFg(style.Yellow).Render("⚡ "+termtext.Line(ix.Name))+"  "+style.Base.Render("{ "+strings.Join(keys, ", ")+" }")+" "+u)
 	}
 	lines = append(lines, "", style.Dim.Render("Filters and sorts that start with these fields can use an index."))
-	m.popup = &textPopup{title: "Indexes — " + db + "." + coll, lines: lines}
+	m.popup = &textPopup{title: "Indexes — " + termtext.Line(db+"."+coll), lines: lines}
 }
 
 func (m *Model) openValueInfo(b *Buffer) {
@@ -237,7 +239,7 @@ func (m *Model) openValueInfo(b *Buffer) {
 		return
 	}
 	lines := []string{
-		style.Muted.Render("Field  ") + style.Bold.Render(path),
+		style.Muted.Render("Field  ") + style.Bold.Render(termtext.Line(path)),
 		style.Muted.Render("Type   ") + bsonfmt.TypeName(v),
 	}
 	if cm := m.metaFor(b); cm != nil {
@@ -252,8 +254,8 @@ func (m *Model) openValueInfo(b *Buffer) {
 		lines = append(lines, style.Muted.Render("Time   ")+v.ObjectID().Timestamp().Local().Format("2006-01-02 15:04:05")+style.Dim.Render("  (from the ObjectId)"))
 	}
 	lines = append(lines, "", style.Muted.Render("Value"))
-	lines = append(lines, strings.Split(valueText(v), "\n")...)
-	m.popup = &textPopup{title: "Value: " + path, lines: lines}
+	lines = append(lines, strings.Split(termtext.Block(valueText(v)), "\n")...)
+	m.popup = &textPopup{title: "Value: " + termtext.Line(path), lines: lines}
 }
 
 // helpGroups is everything the help screen lists. docs/keys.md is generated

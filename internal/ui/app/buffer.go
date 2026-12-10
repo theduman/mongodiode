@@ -12,6 +12,7 @@ import (
 	"github.com/theduman/mongodiode/internal/filter"
 	"github.com/theduman/mongodiode/internal/readonly"
 	"github.com/theduman/mongodiode/internal/tuikit/grid"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 type viewMode int
@@ -158,7 +159,7 @@ func (b *Buffer) Title() string {
 	if b.Dup > 1 {
 		t += fmt.Sprintf(" (%d)", b.Dup)
 	}
-	return t
+	return termtext.Line(t)
 }
 
 func (b *Buffer) FullName() string { return b.DB + "." + b.Coll }
@@ -341,7 +342,7 @@ func (b *Buffer) buildTable(schemaTop []string) {
 	b.Columns = cols
 	b.Cols = make([]grid.Column, len(cols))
 	for i, c := range cols {
-		col := grid.Column{Title: c}
+		col := grid.Column{Title: termtext.Line(c)}
 		keys := b.SortKeys
 		if len(keys) == 0 {
 			keys = b.pagingKeys()

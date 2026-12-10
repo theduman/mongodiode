@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 type nodeKind int
@@ -291,12 +292,12 @@ func (m *Model) renderNode(nd node, w int, sel bool) string {
 	if b := m.curBuf(); b != nil && nd.kind == nodeColl && b.DB == nd.db && b.Coll == nd.coll && b.Conn == nd.conn {
 		ls = ls.Foreground(style.Accent)
 	}
-	label := nd.label
+	label := termtext.Line(nd.label) // database, collection and field names
 	if nd.kind == nodeNote && label == loadingNote {
 		label = spin.Frame(m.opts.Now()) + " " + label
 	}
 	left := strings.Repeat("  ", nd.depth) + icon + label
-	tag := nd.tag
+	tag := termtext.Line(nd.tag)
 	avail := w - 2 - ansi.StringWidth(tag)
 	if ansi.StringWidth(left) > avail {
 		left = ansi.Truncate(left, avail, "…")

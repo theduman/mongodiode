@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 )
 
 // TypeName returns a short type name ("string", "objectId", "date", …).
@@ -135,12 +137,7 @@ func uuid(b []byte) string {
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 
-func oneLine(s string) string {
-	if !strings.ContainsAny(s, "\n\r\t\x1b") {
-		return s
-	}
-	return strings.NewReplacer("\r\n", "⏎", "\n", "⏎", "\r", "⏎", "\t", " ", "\x1b", "␛").Replace(s)
-}
+func oneLine(s string) string { return termtext.Line(s) }
 
 // DocJSON renders a document as relaxed Extended JSON, indented.
 func DocJSON(doc bson.Raw) (string, error) {

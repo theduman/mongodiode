@@ -20,6 +20,7 @@ import (
 	"github.com/theduman/mongodiode/internal/schema"
 	"github.com/theduman/mongodiode/internal/tuikit/keys"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
+	"github.com/theduman/mongodiode/internal/tuikit/termtext"
 	"github.com/theduman/mongodiode/internal/tuikit/textinput"
 )
 
@@ -386,7 +387,7 @@ func (cm *collMeta) indexed(field string) bool {
 }
 
 func (m *Model) setMsg(s string, isErr bool) tea.Cmd {
-	m.msg, m.msgErr = s, isErr
+	m.msg, m.msgErr = termtext.Line(s), isErr // errors may quote database text
 	m.msgSeq++
 	seq := m.msgSeq
 	d := 4 * time.Second
