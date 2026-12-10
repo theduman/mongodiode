@@ -64,4 +64,4 @@ Every open connection is a root of the sidebar tree, with its databases and coll
 
 ## Status badges
 
-The title bar shows the topology (standalone, replica set member, mongos) and warns about risky setups: no TLS to a remote server, a server without authentication (`⚠ RW (no auth)`), or a user with write privileges (`⚠ RW user`). The app stays read-only either way; the badge tells you that the protection comes from mongodiode, not from the server.
+The title bar shows the topology (standalone, replica set member, mongos) and how the connection is protected: `TLS ✓` when the certificate was checked, a yellow `TLS (unverified)` for a remote server with `tlsInsecure=true` (encrypted, but anyone in between could have answered). It warns about risky setups: no TLS to a remote server (`⚠ no TLS`), a server without authentication (`⚠ RW (no auth)`), or a user with write privileges (`⚠ RW user`). The app stays read-only either way; the badge tells you that the protection comes from mongodiode, not from the server.

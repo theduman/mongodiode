@@ -141,6 +141,12 @@ func (m *Model) renderTitle() string {
 		c := src.Conn()
 		badges = append(badges, style.Muted.Render(termtext.Line(info.Topology)))
 		switch {
+		case info.TLS && !c.Insecure():
+			badges = append(badges, style.OK.Render("TLS ✓"))
+		case info.TLS && !c.IsLoopback():
+			// encrypted, but tlsInsecure skips the certificate check:
+			// anyone in between could have answered
+			badges = append(badges, style.Warn.Render(" TLS (unverified) "))
 		case info.TLS:
 			badges = append(badges, style.OK.Render("TLS"))
 		case !c.IsLoopback():

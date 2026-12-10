@@ -168,6 +168,10 @@ func (c Connection) AllowInvalidCertificates() bool {
 	return c.uriOptionTrue("tlsAllowInvalidCertificates")
 }
 
+// Insecure reports whether the URI sets tlsInsecure=true: the server's
+// certificate is not checked at all.
+func (c Connection) Insecure() bool { return c.uriOptionTrue("tlsInsecure") }
+
 // uriOptionTrue reports whether the URI sets the option to true (option
 // names are case-insensitive; the last value wins).
 func (c Connection) uriOptionTrue(name string) bool {

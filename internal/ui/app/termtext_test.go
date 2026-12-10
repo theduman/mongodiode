@@ -113,3 +113,49 @@ func TestDatabaseTextCannotSteerTheTerminal(t *testing.T) {
 	h.run(h.m.countExact(b))
 	checkScreen(t, "error message", h.m.render())
 }
+
+// tlsSource is a fake connection with a given URI and TLS state.
+type tlsSource struct {
+	fakeSource
+	conn config.Connection
+	tls  bool
+}
+
+func (s *tlsSource) Conn() config.Connection { return s.conn }
+func (s *tlsSource) ServerInfo() readonly.Info {
+	return readonly.Info{Version: "8.0.0", Topology: "standalone", TLS: s.tls}
+}
+
+// The title bar tells a checked certificate from an unchecked one.
+func TestTLSBadge(t *testing.T) {
+	for _, tc := range []struct {
+		uri  string
+		tls  bool
+		want string
+	}{
+		{"mongodb://db.example.com/?tls=true", true, "TLS ✓"},
+		{"mongodb://db.example.com/?tls=true&tlsAllowInvalidHostnames=true", true, "TLS ✓"}, // chain still checked
+		{"mongodb://db.example.com/?tls=true&tlsInsecure=true", true, "TLS (unverified)"},
+		{"mongodb://127.0.0.1/?tls=true&tlsInsecure=true", true, "TLS"},
+		{"mongodb://db.example.com", false, "⚠ no TLS"},
+		{"mongodb://127.0.0.1", false, ""},
+	} {
+		c := config.Connection{Name: "fake", URI: tc.uri, ReadPreference: "primary"}
+		src := &tlsSource{conn: c, tls: tc.tls}
+		h := &harness{t: t, now: time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC), store: &fakeStore{passwords: map[string]string{}}}
+		h.m = New(Options{
+			Conns: []config.Connection{c}, InitialConn: "fake",
+			Connect: func(context.Context, config.Connection) (Source, error) { return src, nil },
+			Store:   h.store, Now: func() time.Time { return h.now },
+		})
+		spinTick = func() tea.Cmd { return nil } // the test clock stands still
+		h.send(tea.WindowSizeMsg{Width: 140, Height: 30})
+		h.run(h.m.Init())
+		title := strings.Split(h.screen(), "\n")[0]
+		// the badges sit between the topology and the server version
+		got := title[strings.Index(title, "standalone")+len("standalone") : strings.Index(title, "MongoDB 8.0.0")]
+		if got = strings.TrimSpace(got); got != tc.want {
+			t.Errorf("%s: badge %q, want %q (title %q)", tc.uri, got, tc.want, title)
+		}
+	}
+}
