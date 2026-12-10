@@ -21,7 +21,7 @@ func defaultKeymap() *keys.Map {
 	// global
 	add(
 		b("space space", "picker.colls", "Find collection", ""),
-		b("space b", "picker.buffers", "Buffer list", ""),
+		b("space b", "picker.buffers", "Buffer list (␣bN: buffer N)", ""),
 		b("space c", "picker.conns", "Choose connection", ""),
 		b("space e", "sidebar.toggle", "Toggle sidebar", ""),
 		b("space x", "buf.close", "Close buffer", ""),

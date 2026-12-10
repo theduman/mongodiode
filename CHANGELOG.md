@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- `ctrl+d` / `ctrl+u` in the table, the tree and the sidebar now scroll the view by half a screen together with the cursor, like Vim. Before, only the cursor moved and the view followed one line at a time once the cursor reached the edge.
+- `␣b` then a digit goes straight to that buffer (`␣b3`: buffer 3), like a leader-key buffer jump in Neovim. The buffer list shows the hint; once a search is typed, digits are part of it.
 - Light terminal themes: the colors follow the terminal's background, with a light palette for light backgrounds (dark stays the default when the terminal does not report its background).
 - `NO_COLOR` and terminals without colors: the cursor, the active tab and badges are drawn in reverse video and selected rows underlined, so they stay visible without background colors.
 - `tlsAllowInvalidHostnames=true` in the URI now works: the certificate is checked against the CA file (`tlsCAFile` or `caFile`) but not the host name, e.g. through an SSH tunnel to `localhost`. The Go driver ignores the option, so before this the host name was still checked and the connection was refused.

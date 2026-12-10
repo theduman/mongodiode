@@ -156,8 +156,10 @@ func (m *Model) sideAction(action string, n int) tea.Cmd {
 		m.sideCursor -= n
 	case "side.halfdown":
 		m.sideCursor += half * n
+		m.sideTop += half * n // the view moves with the cursor, like Vim
 	case "side.halfup":
 		m.sideCursor -= half * n
+		m.sideTop = max(m.sideTop-half*n, 0)
 	case "side.top":
 		m.sideCursor = 0
 	case "side.bottom":

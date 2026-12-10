@@ -26,7 +26,7 @@ The mode in the bottom-left corner tells where your keys go: **NORMAL** (keys ar
 - `␣␣` opens the collection finder. It fuzzy-searches collection names in every open connection; `⏎` opens the collection in a **new tab**, so the same collection can be open several times with different queries.
 - In the sidebar, `⏎` on a collection opens it, or switches to its tab if it is already open.
 - `:e orders` opens a collection by name.
-- Move between tabs with `H` / `L`, `gt` / `gT`, or the list `␣b`; close one with `␣x` or `q`.
+- Move between tabs with `H` / `L`, `gt` / `gT`, or the list `␣b` (`␣b3` goes straight to buffer 3); close one with `␣x` or `q`.
 
 ## Three views
 

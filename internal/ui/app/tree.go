@@ -141,8 +141,10 @@ func (m *Model) treeAction(b *Buffer, action string, n int) {
 		b.treeCursor -= n
 	case "tree.halfdown":
 		b.treeCursor += max(h/2, 1) * n
+		b.treeTop += max(h/2, 1) * n // the view moves with the cursor, like Vim
 	case "tree.halfup":
 		b.treeCursor -= max(h/2, 1) * n
+		b.treeTop = max(b.treeTop-max(h/2, 1)*n, 0)
 	case "tree.top":
 		b.treeCursor = 0
 	case "tree.bottom":

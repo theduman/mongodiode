@@ -208,8 +208,10 @@ func (m *Model) do(action string, count int) tea.Cmd {
 	case "row.last":
 		b.CurRow = max(len(b.Docs)-1, 0)
 	case "half.down":
+		b.Top += max(m.contentHeight()/2, 1) * n // the view moves with the cursor, like Vim
 		return m.moveRows(b, max(m.contentHeight()/2, 1)*n)
 	case "half.up":
+		b.Top = max(b.Top-max(m.contentHeight()/2, 1)*n, 0)
 		return m.moveRows(b, -max(m.contentHeight()/2, 1)*n)
 	case "open.tree":
 		if _, ok := b.curDoc(); ok {

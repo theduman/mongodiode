@@ -9,7 +9,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | Keys | Action |
 |------|--------|
 | `␣␣` | Find collection |
-| `␣b` | Buffer list |
+| `␣b` | Buffer list (␣bN: buffer N) |
 | `␣c` | Choose connection |
 | `␣e` | Toggle sidebar |
 | `␣x` | Close buffer |
