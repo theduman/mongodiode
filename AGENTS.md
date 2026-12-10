@@ -38,7 +38,7 @@ staticcheck ./...        # honnef.co/go/tools/cmd/staticcheck
 govulncheck ./...        # golang.org/x/vuln/cmd/govulncheck
 ```
 
-Database tests need a local MongoDB 8.0 on `127.0.0.1:27017` without auth (they skip when it is not reachable):
+Database tests need a local MongoDB 8.0 on `127.0.0.1:27017` without auth (they skip when it is not reachable; with `MONGODIODE_REQUIRE_DB=1`, as in CI, they fail instead):
 
 ```sh
 docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8.0

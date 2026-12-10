@@ -27,6 +27,8 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+        env:
+          MONGODIODE_REQUIRE_DB: "1" # fail instead of skipping when MongoDB is not reachable
 
   build:
     name: build and unit tests (windows-latest)

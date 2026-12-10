@@ -76,6 +76,9 @@ func New(t testing.TB) *Env {
 	defer cancel()
 	if err := c.Ping(ctx, nil); err != nil {
 		_ = c.Disconnect(context.Background())
+		if os.Getenv("MONGODIODE_REQUIRE_DB") != "" { // set in CI: a skip must not pass as green
+			t.Fatalf("local Mongo (127.0.0.1:27017) is not reachable and MONGODIODE_REQUIRE_DB is set: %v", err)
+		}
 		t.Skipf("SKIPPED: local Mongo (127.0.0.1:27017) is not reachable: %v", err)
 	}
 	e := &Env{DB: "apptest_" + randSuffix(), URI: devURI, Client: c}
