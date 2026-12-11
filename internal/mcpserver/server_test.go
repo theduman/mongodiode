@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -379,4 +381,60 @@ func TestDescribeView(t *testing.T) {
 	if isErr || !desc.View || desc.EstimatedDocs != nil || len(desc.Indexes) != 0 || desc.SampleDocs == 0 || len(desc.Fields) == 0 {
 		t.Fatalf("describe view: %s", text)
 	}
+}
+
+// silentServer accepts connections and never answers: connecting to it
+// hangs until the call's timeout.
+func silentServer(t *testing.T) int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var held []net.Conn
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, c)
+			mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range held {
+			_ = c.Close()
+		}
+	})
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// A connection that hangs while opening does not hold up the others.
+func TestHangingConnectionDoesNotBlockOthers(t *testing.T) {
+	env := testdb.New(t)
+	port := silentServer(t)
+	local := env.Conn("local")
+	dead := env.Conn("dead")
+	dead.URI = fmt.Sprintf("mongodb://127.0.0.1:%d/?directConnection=true", port)
+	_, c := startWith(t, func() ([]config.Connection, error) { return []config.Connection{local, dead}, nil }, 3*time.Second)
+	call := func(conn string) { c.call("list_collections", map[string]any{"connection": conn}, nil) }
+	deadCall := func() {
+		_, _ = c.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_collections", Arguments: map[string]any{"connection": "dead"}})
+	}
+	localName := local.Name
+	call(localName) // already open
+	done := make(chan struct{})
+	go func() { deadCall(); close(done) }()
+	time.Sleep(300 * time.Millisecond) // the dead one is opening now
+	start := time.Now()
+	call(localName)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("a call to another connection waited %v for the hanging one", d)
+	}
+	<-done
 }

@@ -251,6 +251,10 @@ func (m *Model) connect(name string) tea.Cmd {
 	})
 }
 
+// metaTimeout bounds a metadata load (lists, table details): a server that
+// stops answering shows an error instead of loading forever.
+var metaTimeout = 30 * time.Second // a test shortens it
+
 func (m *Model) loadColls(conn string) tea.Cmd {
 	src := m.sources[conn]
 	if src == nil {
@@ -259,7 +263,8 @@ func (m *Model) loadColls(conn string) tea.Cmd {
 	c, _ := m.connByName(conn)
 	scope := c.Database // a connection with a database only lists that one
 	return func() tea.Msg {
-		ctx := context.Background()
+		ctx, cancel := context.WithTimeout(context.Background(), metaTimeout)
+		defer cancel()
 		msg := collsMsg{conn: conn, src: src}
 		if scope != "" {
 			msg.dbs = []string{scope}
@@ -353,7 +358,8 @@ func (m *Model) loadMeta(conn, db, coll string, force bool) tea.Cmd {
 	m.metaLoad[k] = true
 	view := m.isView(conn, db, coll)
 	return func() tea.Msg {
-		ctx := context.Background()
+		ctx, cancel := context.WithTimeout(context.Background(), metaTimeout)
+		defer cancel()
 		cm := &collMeta{}
 		docs, err := src.Sample(ctx, db, coll, SampleSize)
 		if err != nil {

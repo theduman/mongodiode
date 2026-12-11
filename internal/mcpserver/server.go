@@ -49,9 +49,10 @@ type Options struct {
 
 type Server struct {
 	opts Options
-	mu   sync.Mutex
+	mu   sync.Mutex // guards the maps, never held while connecting
 	open map[string]*readonly.Client
 	cfgs map[string]config.Connection // the settings each open client was opened with
+	lock map[string]*sync.Mutex       // one per connection, held while it opens
 }
 
 // FromFile reads the connections from the config file on every call: the
@@ -82,7 +83,7 @@ func New(o Options) *Server {
 	if o.Password == nil {
 		o.Password = config.Password
 	}
-	return &Server{opts: o, open: map[string]*readonly.Client{}, cfgs: map[string]config.Connection{}}
+	return &Server{opts: o, open: map[string]*readonly.Client{}, cfgs: map[string]config.Connection{}, lock: map[string]*sync.Mutex{}}
 }
 
 // Run serves MCP on stdin/stdout until the client disconnects.
@@ -492,26 +493,46 @@ func (s *Server) client(ctx context.Context, name string) (*readonly.Client, con
 		return nil, config.Connection{}, fmt.Errorf("unknown connection %q: call list_connections", name)
 	}
 	cfg := conns[i]
+	// Opening holds only this connection's lock: an unreachable server
+	// does not hold up calls to the other connections.
+	l := s.connLock(name)
+	l.Lock()
+	defer l.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cl, ok := s.open[name]; ok {
-		if s.cfgs[name] == cfg {
+	cl, ok := s.open[name]
+	same := s.cfgs[name] == cfg
+	s.mu.Unlock()
+	if ok {
+		if same {
 			return cl, cfg, nil
 		}
 		_ = cl.Close()
+		s.mu.Lock()
 		delete(s.open, name)
+		s.mu.Unlock()
 	}
 	pw, err := s.opts.Password(name)
 	if err != nil {
 		return nil, cfg, fmt.Errorf("cannot read the password: %w", err)
 	}
-	cl, err := readonly.Open(ctx, cfg, pw)
+	cl, err = readonly.Open(ctx, cfg, pw)
 	if err != nil {
 		return nil, cfg, err
 	}
+	s.mu.Lock()
 	s.open[name] = cl
 	s.cfgs[name] = cfg
+	s.mu.Unlock()
 	return cl, cfg, nil
+}
+
+func (s *Server) connLock(name string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lock[name] == nil {
+		s.lock[name] = &sync.Mutex{}
+	}
+	return s.lock[name]
 }
 
 // clientDB also resolves the database: a connection limited to one database
