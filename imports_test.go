@@ -84,7 +84,7 @@ func TestReadOnlyArchitecture(t *testing.T) {
 func TestReadonlyCallsAreAllowListed(t *testing.T) {
 	allowed := map[string]bool{
 		// client setup
-		"ApplyURI": true, "SetAppName": true, "SetConnectTimeout": true, "SetReadPreference": true,
+		"ApplyURI": true, "SetAppName": true, "SetConnectTimeout": true, "SetReadPreference": true, "Mode": true,
 		"SetServerSelectionTimeout": true, "SetTLSConfig": true, "Validate": true, "AppendCertsFromPEM": true,
 		"Ping": true, "Disconnect": true, "Close": true,
 		// TLS chain check for tlsAllowInvalidHostnames (x509, no database access)

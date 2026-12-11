@@ -19,7 +19,7 @@ connections:
 |-------|----------|---------|
 | `name` | yes | Name used in the app, on the command line and by MCP. Unique. |
 | `uri` | yes | A `mongodb://` or `mongodb+srv://` URI: hosts, user, `replicaSet`, `tls`, `authSource` and other options. **Without the password.** |
-| `readPreference` | no | `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred` (default) or `nearest`. Reading from secondaries keeps load off the primary. |
+| `readPreference` | no | `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred` (default) or `nearest`. Reading from secondaries keeps load off the primary. A `readPreference` in the `uri` wins over this field and keeps its `readPreferenceTags` and `maxStalenessSeconds`. |
 | `database` | no | Limits the connection to one database: only its collections are listed (no `listDatabases` privilege needed), and through MCP no other database can be read. Empty: every database the user can see. |
 | `caFile` | no | CA certificate (PEM) for TLS, e.g. for clusters with their own CA. Same as `tlsCAFile` in the URI; `caFile` wins if both are set. |
 | `mcp` | no | `true`: AI agents can read this connection through `mongodiode mcp`. Default `false`. |

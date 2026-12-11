@@ -272,3 +272,32 @@ func TestTLSAllowInvalidCertificatesRefused(t *testing.T) {
 		}
 	}
 }
+
+// A readPreference in the URI wins over the connection's mode and keeps its
+// tags and maxStalenessSeconds; without one the connection's mode is used.
+func TestReadPreferenceFromURI(t *testing.T) {
+	env := testdb.New(t)
+	sep := "?"
+	if strings.Contains(env.URI, "?") {
+		sep = "&"
+	}
+	c := env.Conn("local")
+	c.URI += sep + "readPreference=nearest&readPreferenceTags=dc:east&maxStalenessSeconds=120"
+	cl, err := Open(context.Background(), c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.Close()
+	st, _ := cl.rp.MaxStaleness()
+	if cl.Info.ReadPref != "nearest" || st != 120*time.Second || len(cl.rp.TagSets()) != 1 {
+		t.Errorf("read preference from the uri: %s, %v, %v", cl.Info.ReadPref, st, cl.rp.TagSets())
+	}
+	cl2, err := Open(context.Background(), env.Conn("local"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl2.Close()
+	if cl2.Info.ReadPref != "secondaryPreferred" {
+		t.Errorf("connection mode: %s", cl2.Info.ReadPref)
+	}
+}

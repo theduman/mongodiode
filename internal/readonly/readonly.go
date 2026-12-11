@@ -37,6 +37,7 @@ func (i Info) RWUser() bool { return len(i.RWPrivs) > 0 || i.NoAuth }
 
 type Client struct {
 	c    *mongo.Client
+	rp   *readpref.ReadPref
 	Conn config.Connection
 	Info Info
 }
@@ -99,15 +100,19 @@ func Open(ctx context.Context, c config.Connection, password string) (*Client, e
 	opts.SetConnectTimeout(10 * time.Second)
 	opts.SetServerSelectionTimeout(10 * time.Second)
 	opts.SetAppName(config.AppName)
-	mode, err := readpref.ModeFromString(c.ReadPreference)
-	if err != nil {
-		return nil, err
+	// A readPreference in the URI wins, with its readPreferenceTags and
+	// maxStalenessSeconds; otherwise the connection's mode is used.
+	rp := opts.ReadPreference
+	if rp == nil {
+		mode, err := readpref.ModeFromString(c.ReadPreference)
+		if err != nil {
+			return nil, err
+		}
+		if rp, err = readpref.New(mode); err != nil {
+			return nil, err
+		}
+		opts.SetReadPreference(rp)
 	}
-	rp, err := readpref.New(mode)
-	if err != nil {
-		return nil, err
-	}
-	opts.SetReadPreference(rp)
 	if password != "" && opts.Auth != nil && opts.Auth.Username != "" {
 		opts.Auth.Password = password
 		opts.Auth.PasswordSet = true
@@ -152,9 +157,9 @@ func Open(ctx context.Context, c config.Connection, password string) (*Client, e
 	if err != nil {
 		return nil, err
 	}
-	cl := &Client{c: mc, Conn: c}
+	cl := &Client{c: mc, rp: rp, Conn: c}
 	cl.Info.TLS = opts.TLSConfig != nil
-	cl.Info.ReadPref = c.ReadPreference
+	cl.Info.ReadPref = rp.Mode().String()
 	if err := cl.init(ctx); err != nil {
 		_ = mc.Disconnect(context.Background())
 		return nil, err
@@ -197,7 +202,10 @@ func (cl *Client) adminCommand(ctx context.Context, name string) (bson.Raw, erro
 	if !ok {
 		return nil, fmt.Errorf("command not allowed: %s", name)
 	}
-	return cl.c.Database("admin").RunCommand(ctx, cmd).Raw()
+	// The driver sends commands to the primary unless told otherwise; these
+	// work on any member, so they follow the connection's read preference
+	// (a secondary-only replica set can still be opened).
+	return cl.c.Database("admin").RunCommand(ctx, cmd, options.RunCmd().SetReadPreference(cl.rp)).Raw()
 }
 
 func topology(hello bson.Raw) string {
