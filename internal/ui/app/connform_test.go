@@ -420,3 +420,26 @@ func TestConnFormNewTargetDropsPassword(t *testing.T) {
 		t.Fatalf("new password: err=%q %v", f.err, h.store.passwords)
 	}
 }
+
+// A new password whose save fails must not stay in the keyring: the old
+// connection would keep its old settings but use the new password.
+func TestConnFormNewPasswordSaveFails(t *testing.T) {
+	for _, old := range []string{"old", ""} {
+		h := newHarness(t)
+		if old != "" {
+			h.store.passwords["fake"] = old
+		}
+		h.store.saveErr = errors.New("disk full")
+		h.keys("space", "c", "ctrl+e")
+		f := h.m.popup.(*connForm)
+	f.fields[ffURI].in.SetValue("mongodb://reader@127.0.0.1:27017")
+		f.fields[ffPassword].in.SetValue("new")
+		h.keys("enter")
+		if h.m.popup != f || !strings.Contains(f.err, "disk full") {
+			t.Fatalf("failed save must keep the form open with the error: err=%q", f.err)
+		}
+		if pw, ok := h.store.passwords["fake"]; pw != old || ok != (old != "") {
+			t.Errorf("old password %q: keyring has %q (%v)", old, pw, ok)
+		}
+	}
+}
