@@ -336,3 +336,18 @@ func TestFindBoundsSize(t *testing.T) {
 		t.Fatalf("read budget: %d documents, %.120s", n, text)
 	}
 }
+
+// Without a sort, find returns _id order, not the server's natural order.
+func TestFindDefaultSort(t *testing.T) {
+	env := testdb.New(t)
+	_, c := start(t, env, DefaultTimeout)
+	docs := []any{bson.D{{Key: "_id", Value: 2}}, bson.D{{Key: "_id", Value: 1}}, bson.D{{Key: "_id", Value: 3}}}
+	if _, err := env.Client.Database(env.DB).Collection("unsorted").InsertMany(context.Background(), docs); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr := c.call("find", map[string]any{"connection": "local", "collection": "unsorted"}, nil)
+	i1, i2, i3 := strings.Index(text, `"_id" : 1`), strings.Index(text, `"_id" : 2`), strings.Index(text, `"_id" : 3`)
+	if isErr || i1 < 0 || !(i1 < i2 && i2 < i3) {
+		t.Errorf("default order:\n%s", text)
+	}
+}

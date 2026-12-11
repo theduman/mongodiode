@@ -330,8 +330,8 @@ type FindIn struct {
 	Collection string `json:"collection"`
 	Filter     string `json:"filter,omitempty" jsonschema:"mongo shell syntax; empty = all documents"`
 	Projection string `json:"projection,omitempty" jsonschema:"e.g. {name: 1, email: 1}"`
-	Sort       string `json:"sort,omitempty" jsonschema:"e.g. {createdAt: -1}; default: _id ascending"`
-	Skip       int64  `json:"skip,omitempty"`
+	Sort       string `json:"sort,omitempty" jsonschema:"e.g. {createdAt: -1}; default: _id ascending. Equal values have no fixed order: to page with skip, end the sort with _id, e.g. {createdAt: -1, _id: 1}"`
+	Skip       int64  `json:"skip,omitempty" jsonschema:"documents to pass over; pages may shift if the collection changes meanwhile"`
 	Limit      int64  `json:"limit,omitempty" jsonschema:"default 20, at most 100"`
 }
 
@@ -395,6 +395,11 @@ func findQuery(in FindIn) (readonly.FindQuery, error) {
 	keys, err := filter.ParseSort(in.Sort)
 	if err != nil {
 		return q, fmt.Errorf("sort: %w", err)
+	}
+	if len(keys) == 0 {
+		// without a sort the server returns documents in no fixed order;
+		// _id ascending is the documented default and uses the _id index
+		keys = []filter.SortKey{{Field: "_id"}}
 	}
 	for _, k := range keys {
 		dir := 1

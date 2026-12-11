@@ -56,6 +56,8 @@ The agent lists the collections, looks at their fields and indexes, and writes t
 
 `filter`, `projection` and `sort` use mongo shell syntax, the same as the app's query bar: `{status: "paid", createdAt: {$gte: ISODate("2026-01-01")}}`. All tools are marked read-only for the client.
 
+`find` sorts by `_id` ascending unless `sort` is given. Documents with equal sort values have no fixed order, so when paging with `skip`, end the sort with `_id` (`{createdAt: -1, _id: 1}`). The `_id` is not added automatically: it would stop MongoDB from using an index on `createdAt` for the sort. Pages may also shift if the collection changes between calls.
+
 ## Skipping the permission prompt (Claude Code)
 
 The tools cannot change anything, so you can let Claude Code use them without asking each time:
