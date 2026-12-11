@@ -10,7 +10,7 @@ The message names the field and the problem: a syntax error, or an operator that
 No index covers the sort and the data is too big to sort in memory. mongodiode does not let the server spill it to disk, to protect the server. Sort on an indexed field, or narrow the filter.
 
 **Can I run an aggregation pipeline?**
-No. `aggregate` can write (`$out`, `$merge`), so it is left out entirely. Use filters, projections, sorts and counts.
+No. `aggregate` can write (`$out`, `$merge`), so no pipeline you write is ever sent. Use filters, projections, sorts and counts. (`count` uses the driver's own fixed `$match` + `$group` pipeline, built from your filter.)
 
 **Can I edit documents?**
 No, and that will not change. Use another client for writes.

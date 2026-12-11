@@ -68,6 +68,9 @@ The tools cannot change anything, so you can let Claude Code use them without as
 
 Or answer *Yes, and don't ask again* the first time each tool is used.
 
+!!! note "Only for data that may reach the model"
+    Without the prompt, every result goes to the model provider unseen. Do this only for connections whose data may leave your machine, and connect them with a read-only database user. To keep collections or fields out entirely, use a MongoDB user whose role cannot read them: the server enforces that, whatever the agent asks.
+
 ## Limits
 
 - `find` returns 20 documents by default and at most 100 (`limit`). When there are more, the result says so.
