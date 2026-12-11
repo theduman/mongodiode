@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -86,6 +88,11 @@ func toExtJSON(src string) (string, error) {
 		if len(l.stack) == 0 && len(l.out) > 0 {
 			return "", fmt.Errorf("extra text after the document is closed: %q", string(l.s[l.i:]))
 		}
+		if r != ':' && r != ',' && r != '}' && r != ']' {
+			if err := l.sep(); err != nil {
+				return "", err
+			}
+		}
 		switch {
 		case r == '{' || r == '[':
 			l.stack = append(l.stack, r)
@@ -136,6 +143,29 @@ func toExtJSON(src string) (string, error) {
 	return strings.Join(l.out, ""), nil
 }
 
+// sep refuses a key or value right after another value: the tokens are
+// joined, so {a: 1 2} would otherwise read as {a: 12}.
+func (l *lexer) sep() error {
+	n := len(l.out)
+	if n == 0 {
+		return nil
+	}
+	switch l.out[n-1] {
+	case "{", "[", ":", ",":
+		return nil
+	}
+	return fmt.Errorf("missing comma before %q", string(l.s[l.i:min(l.i+12, len(l.s))]))
+}
+
+// hex4 reads the 4 hex digits of a \u escape at i.
+func (l *lexer) hex4(i int) (rune, bool) {
+	if i+4 > len(l.s) {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(string(l.s[i:i+4]), 16, 32)
+	return rune(n), err == nil
+}
+
 func (l *lexer) str() (string, error) {
 	q := l.s[l.i]
 	l.i++
@@ -156,15 +186,28 @@ func (l *lexer) str() (string, error) {
 				b.WriteRune('\t')
 			case 'r':
 				b.WriteRune('\r')
+			case 'b':
+				b.WriteRune('\b')
+			case 'f':
+				b.WriteRune('\f')
 			case 'u':
-				if l.i+4 <= len(l.s) {
-					if n, err := strconv.ParseUint(string(l.s[l.i:l.i+4]), 16, 32); err == nil {
-						b.WriteRune(rune(n))
-						l.i += 4
-						continue
+				r1, ok := l.hex4(l.i)
+				if !ok {
+					b.WriteRune(e)
+					break
+				}
+				l.i += 4
+				// a character outside the BMP is a UTF-16 pair: \ud83d\ude00
+				if utf16.IsSurrogate(r1) && l.i+6 <= len(l.s) && l.s[l.i] == '\\' && l.s[l.i+1] == 'u' {
+					if r2, ok := l.hex4(l.i + 2); ok {
+						if d := utf16.DecodeRune(r1, r2); d != unicode.ReplacementChar {
+							b.WriteRune(d)
+							l.i += 6
+							break
+						}
 					}
 				}
-				b.WriteRune(e)
+				b.WriteRune(r1)
 			default:
 				b.WriteRune(e)
 			}

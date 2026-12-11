@@ -213,3 +213,38 @@ func TestAfterID(t *testing.T) {
 		t.Errorf("maxKey up: %s", got)
 	}
 }
+
+// Values must be separated: joining the tokens would read {a: 1 2} as 12.
+func TestParseRejectsAdjacentValues(t *testing.T) {
+	for _, in := range []string{`{a: 1 2}`, `{a: "x" "y"}`, `{a: 1 b: 2}`, `{a: [1 2]}`, `{a: {b: 1} {c: 2}}`, `{a: true false}`} {
+		if d, err := Parse(in); err == nil || !strings.Contains(err.Error(), "missing comma") {
+			t.Errorf("%s: %v, %v", in, d, err)
+		}
+	}
+	for _, in := range []string{`{a: 1, b: [1, 2], c: new Date("2026-01-01"), d: ObjectId("0123456789abcdef01234567")}`, `{a: [ ]}`, `{}`} {
+		if _, err := Parse(in); err != nil {
+			t.Errorf("%s: %v", in, err)
+		}
+	}
+}
+
+// \u escapes follow JSON: a UTF-16 pair is one character, \b and \f are
+// control characters, in double and single quotes alike.
+func TestParseUnicodeEscapes(t *testing.T) {
+	for in, want := range map[string]string{
+		`{s: "😀"}`: "😀",
+		`{s: '😀'}`: "😀",
+		`{s: "aéb"}`:     "aéb",
+		`{s: "\b\f\/"}`:       "\b\f/",
+		`{s: "\ud83d"}`:       "�", // a lone half cannot be shown
+	} {
+		d, err := Parse(in)
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if got := d[0].Value.(string); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
