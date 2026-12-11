@@ -231,13 +231,14 @@ func TestParseRejectsAdjacentValues(t *testing.T) {
 // \u escapes follow JSON: a UTF-16 pair is one character, \b and \f are
 // control characters, in double and single quotes alike.
 func TestParseUnicodeEscapes(t *testing.T) {
+	// U+ stands for a backslash-u escape in the input
 	for in, want := range map[string]string{
-		`{s: "😀"}`: "😀",
-		`{s: '😀'}`: "😀",
-		`{s: "aéb"}`:     "aéb",
-		`{s: "\b\f\/"}`:       "\b\f/",
-		`{s: "\ud83d"}`:       "�", // a lone half cannot be shown
+		`{s: "U+D83DU+DE00"}`: string(rune(0x1F600)),
+		`{s: 'U+D83DU+DE00'}`: string(rune(0x1F600)),
+		`{s: "aU+00E9b"}`:     "a" + string(rune(0xE9)) + "b",
+		`{s: "U+D83D"}`:       string(rune(0xFFFD)), // a lone half cannot be shown
 	} {
+		in = strings.ReplaceAll(in, "U+", string(rune(92))+"u")
 		d, err := Parse(in)
 		if err != nil {
 			t.Errorf("%s: %v", in, err)
@@ -246,5 +247,9 @@ func TestParseUnicodeEscapes(t *testing.T) {
 		if got := d[0].Value.(string); got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
 		}
+	}
+	d, err := Parse(`{s: "\b\f\/"}`)
+	if err != nil || d[0].Value.(string) != "\b\f/" {
+		t.Errorf(`\b\f\/: %v %v`, d, err)
 	}
 }
