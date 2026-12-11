@@ -397,7 +397,9 @@ func (b *Buffer) findQuery(move pageMove, userFilter bson.D) (readonly.FindQuery
 		case moveNext:
 			q.Skip = b.Offset + int64(len(b.Docs))
 		case movePrev:
+			// the documents right before this page, without overlapping it
 			q.Skip = max(b.Offset-int64(b.limit()), int64(b.Skip))
+			q.Limit = max(b.Offset-q.Skip, 1)
 		case moveReload:
 			q.Skip = b.Offset
 		}

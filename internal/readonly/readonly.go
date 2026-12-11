@@ -394,13 +394,17 @@ func (cl *Client) EstimatedCount(ctx context.Context, db, coll string) (int64, e
 // Sample returns up to n documents for schema inference: the first n/2 and
 // the last n/2 by _id. ($sample is an aggregation stage and aggregation is
 // not used at all.)
+// SampleBytes bounds what Sample reads: large documents mean fewer samples,
+// not hundreds of megabytes in memory.
+const SampleBytes = 16 << 20
+
 func (cl *Client) Sample(ctx context.Context, db, coll string, n int) ([]bson.Raw, error) {
 	half := int64(max(n/2, 1))
-	first, err := cl.Find(ctx, db, coll, FindQuery{Sort: bson.D{{Key: "_id", Value: 1}}, Limit: half})
+	first, err := cl.Find(ctx, db, coll, FindQuery{Sort: bson.D{{Key: "_id", Value: 1}}, Limit: half, MaxBytes: SampleBytes / 2})
 	if err != nil {
 		return nil, err
 	}
-	last, err := cl.Find(ctx, db, coll, FindQuery{Sort: bson.D{{Key: "_id", Value: -1}}, Limit: half})
+	last, err := cl.Find(ctx, db, coll, FindQuery{Sort: bson.D{{Key: "_id", Value: -1}}, Limit: half, MaxBytes: SampleBytes / 2})
 	if err != nil {
 		return nil, err
 	}

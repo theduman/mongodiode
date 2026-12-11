@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -379,6 +380,13 @@ func (s *Server) find(ctx context.Context, _ *mcp.CallToolRequest, in FindIn) (*
 		if shown > 0 && b.Len()+len(text) > maxText {
 			more = true
 			break
+		}
+		if len(text) > maxText { // the first document alone is too long
+			n := maxText
+			for n > 0 && !utf8.RuneStart(text[n]) {
+				n--
+			}
+			text = fmt.Sprintf("%s\n/* document cut: %d of %d characters shown; use a projection */", text[:n], n, len(text))
 		}
 		b.WriteString(text + "\n")
 		shown++

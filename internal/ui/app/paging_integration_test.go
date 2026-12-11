@@ -82,7 +82,11 @@ func walkAll(t *testing.T, h *harness, env *testdb.Env, b *Buffer, coll string, 
 		if b.AtEnd {
 			break
 		}
+		prev := b.Offset
 		h.run(h.m.page(b, moveNext))
+		if b.AtEnd && b.Offset == prev {
+			break // the next page was empty: the page stays
+		}
 	}
 	if len(seen) != n {
 		t.Fatalf("%s forward: saw %d of %d documents", label, len(seen), n)
@@ -330,4 +334,31 @@ func TestOpenView(t *testing.T) {
 	if !strings.Contains(h.m.msg, "views have no indexes") {
 		t.Errorf("index popup on a view: %q", h.m.msg)
 	}
+}
+
+// A page of large documents stops at PageBytes; the next page continues
+// and nothing is skipped or taken for the end, in both paging modes.
+func TestPageBytes(t *testing.T) {
+	h, env := realHarness(t)
+	old := PageBytes
+	PageBytes = 40_000
+	t.Cleanup(func() { PageBytes = old })
+	const n = 60
+	var docs []any
+	for i := 0; i < n; i++ {
+		docs = append(docs, bson.D{{Key: "_id", Value: bson.NewObjectID()}, {Key: "k", Value: i % 7}, {Key: "pad", Value: strings.Repeat("x", 10_000)}})
+	}
+	if _, err := env.Client.Database(env.DB).Collection("bigdocs").InsertMany(context.Background(), docs); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadColls("local"))
+	h.run(h.m.openColl("local", env.DB, "bigdocs", false, ""))
+	b := h.m.curBuf()
+	if len(b.Docs) != 4 || b.AtEnd { // 4 × 10 KB passes 40 KB
+		t.Fatalf("first page: %d documents, at end %v", len(b.Docs), b.AtEnd)
+	}
+	b.Limit = 10 // a previous page re-reads in steps of a cut page: keep them few
+	walkAll(t, h, env, b, "bigdocs", n, "_id asc")
+	b.SortKeys = []filter.SortKey{{Field: "k", Desc: true}}
+	walkAll(t, h, env, b, "bigdocs", n, "k desc")
 }

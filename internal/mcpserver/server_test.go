@@ -330,6 +330,19 @@ func TestFindBoundsSize(t *testing.T) {
 		t.Fatalf("cut values:\n%.300s", text)
 	}
 
+	// one document of many short fields: no value is cut, the text is
+	wide := bson.D{{Key: "_id", Value: -1}}
+	for i := range 20_000 {
+		wide = append(wide, bson.E{Key: fmt.Sprintf("f%d", i), Value: i})
+	}
+	if _, err := env.Client.Database(env.DB).Collection("bigvals").InsertOne(context.Background(), wide); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr = c.call("find", map[string]any{"connection": "local", "collection": "bigvals", "filter": "{_id: -1}"}, nil)
+	if isErr || len(text) > maxText+200 || !strings.Contains(text, "/* document cut:") {
+		t.Fatalf("first document: %d characters, ends %q", len(text), text[max(len(text)-120, 0):])
+	}
+
 	text, isErr = c.call("find", map[string]any{"connection": "local", "collection": "bigvals", "filter": "{_id: {$gt: 0}}", "limit": 100}, nil)
 	var n int
 	if _, err := fmt.Sscanf(text, "%d documents", &n); isErr || err != nil || n >= 60 || n < 30 || !strings.Contains(text, "(more exist") {

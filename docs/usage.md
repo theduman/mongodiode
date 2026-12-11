@@ -51,7 +51,7 @@ While typing, field names (from the inferred schema), operators and values are s
 
 ## Paging and counts
 
-Documents load a page at a time (`:limit N` changes the page size). `ctrl-f` / `ctrl-b` page, `g<` / `g>` jump to the first / last page. In the default `_id` order pages continue from the last `_id` (keyset paging), so deep pages stay fast on large collections. With another sort, or `{_id: 0}`, pages use skip: always exact, even when a field holds values of different types or arrays, but deep pages get slower, and the last page first counts the documents. The total is an estimate until you ask for the exact count with `gC`.
+Documents load a page at a time (`:limit N` changes the page size). `ctrl-f` / `ctrl-b` page, `g<` / `g>` jump to the first / last page. In the default `_id` order pages continue from the last `_id` (keyset paging), so deep pages stay fast on large collections. With another sort, or `{_id: 0}`, pages use skip: always exact, even when a field holds values of different types or arrays, but deep pages get slower, and the last page first counts the documents. The total is an estimate until you ask for the exact count with `gC`. A page stops early once its documents add up to 32 MB (large documents), and the next page continues; the schema sample reads at most 16 MB.
 
 ## Looking closer
 

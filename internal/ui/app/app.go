@@ -27,6 +27,10 @@ import (
 // SampleSize is how many documents are read for schema inference.
 const SampleSize = 200
 
+// PageBytes bounds the documents of one page: a page of large documents
+// stops early (the first is always kept) and the next page continues.
+var PageBytes = 32 << 20 // a test lowers it
+
 type Options struct {
 	Conns       []config.Connection
 	Connect     Connector
@@ -169,6 +173,7 @@ type loadedMsg struct {
 	docs     []bson.Raw
 	cond     bson.D
 	reversed bool
+	cut      bool  // the page stopped at PageBytes: more documents may follow
 	skip     int64 // skip paging: where the page starts; -1 = keyset paging
 	total    int64 // exact count read for the last page; -1 = not read
 	est      int64 // -1 = not fetched
@@ -498,7 +503,9 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 	}
 	b.proj = proj
 	q, cond, reversed := b.findQuery(move, uf)
+	q.MaxBytes = PageBytes
 	skipPaging := !b.keyset()
+	end := b.Offset // a previous page ends where this one starts
 	total := int64(-1)
 	if b.Exact {
 		total = b.Total
@@ -512,24 +519,31 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 	return func() tea.Msg {
 		start := time.Now()
 		msg := loadedMsg{bufID: id, seq: seq, move: move, cond: cond, reversed: reversed, skip: -1, total: -1, est: -1}
-		if skipPaging {
-			if move == moveLast {
-				// the last page starts at total-limit: the reverse sort is
-				// not the exact reverse when a sort field holds arrays
-				if total < 0 {
-					n, err := src.Count(ctx, db, coll, uf)
-					if err != nil {
-						msg.err = err
-						return msg
-					}
-					total = n
+		if skipPaging && move == moveLast {
+			// the last page starts at total-limit: the reverse sort is not
+			// the exact reverse when a sort field holds arrays
+			if total < 0 {
+				n, err := src.Count(ctx, db, coll, uf)
+				if err != nil {
+					msg.err = err
+					return msg
 				}
-				msg.total = total
-				q.Skip = max(total-q.Limit, q.Skip)
+				total = n
 			}
-			msg.skip = q.Skip
+			msg.total = total
+			q.Skip = max(total-q.Limit, q.Skip)
 		}
 		docs, err := src.Find(ctx, db, coll, q)
+		// A previous page cut by PageBytes would leave out the documents
+		// right before this page: start later until the page reaches it.
+		for skipPaging && move == movePrev && err == nil && size(docs) > q.MaxBytes && q.Skip+int64(len(docs)) < end {
+			q.Skip += int64(len(docs))
+			q.Limit = end - q.Skip
+			docs, err = src.Find(ctx, db, coll, q)
+		}
+		if skipPaging {
+			msg.skip = q.Skip
+		}
 		msg.elapsed = time.Since(start)
 		if err != nil {
 			msg.err = err
@@ -539,6 +553,7 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 			slices.Reverse(docs)
 		}
 		msg.docs = docs
+		msg.cut = size(docs) > q.MaxBytes
 		if wantEst {
 			if n, err := src.Estimated(ctx, db, coll); err == nil {
 				msg.est = n
@@ -546,6 +561,15 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+// size is the BSON size of docs.
+func size(docs []bson.Raw) int {
+	n := 0
+	for _, d := range docs {
+		n += len(d)
+	}
+	return n
 }
 
 // applyLoaded updates paging state; it may return a follow-up command
@@ -578,10 +602,11 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	if msg.skip >= 0 { // skip paging
 		if msg.move == moveNext && n == 0 {
 			b.AtEnd = true
+			b.Total, b.Exact = b.Offset+int64(len(b.Docs)), true
 			return m.setMsg("last page", false)
 		}
 		b.Offset, b.OffsetKnown = msg.skip, true
-		b.AtStart, b.AtEnd = msg.skip <= int64(b.Skip), n < lim || msg.move == moveLast
+		b.AtStart, b.AtEnd = msg.skip <= int64(b.Skip), !msg.cut && (n < lim || msg.move == moveLast)
 		if msg.total >= 0 {
 			b.Total, b.Exact = msg.total, true
 		}
@@ -594,16 +619,19 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	} else {
 		switch msg.move {
 		case moveFirst:
-			b.Offset, b.OffsetKnown, b.AtStart, b.AtEnd = int64(b.Skip), true, true, n < lim
+			b.Offset, b.OffsetKnown, b.AtStart, b.AtEnd = int64(b.Skip), true, true, n < lim && !msg.cut
 		case moveNext:
 			if n == 0 {
 				b.AtEnd = true
+				if b.OffsetKnown {
+					b.Total, b.Exact = b.Offset+int64(len(b.Docs)), true
+				}
 				return m.setMsg("last page", false)
 			}
 			b.Offset += int64(len(b.Docs))
-			b.AtStart, b.AtEnd = false, n < lim
+			b.AtStart, b.AtEnd = false, n < lim && !msg.cut
 		case movePrev:
-			if n < lim {
+			if n < lim && !msg.cut {
 				return m.loadPage(b, moveFirst)
 			}
 			if b.OffsetKnown {
@@ -612,7 +640,7 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 			b.AtEnd, b.AtStart = false, b.OffsetKnown && b.Offset <= int64(b.Skip)
 			place = 1
 		case moveLast:
-			b.AtEnd, b.AtStart = true, n < lim
+			b.AtEnd, b.AtStart = true, n < lim && !msg.cut
 			switch {
 			case b.AtStart:
 				b.Offset, b.OffsetKnown = 0, true
@@ -642,6 +670,9 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	b.CurCol = max(0, min(b.CurCol, len(b.Columns)-1))
 	if place != 2 {
 		b.expanded = map[string]bool{}
+	}
+	if msg.cut {
+		return m.setMsg(fmt.Sprintf("large documents: this page stops at %d (over %d MB); the next page continues", n, PageBytes>>20), false)
 	}
 	return nil
 }

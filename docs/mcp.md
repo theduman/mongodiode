@@ -71,7 +71,7 @@ Or answer *Yes, and don't ask again* the first time each tool is used.
 ## Limits
 
 - `find` returns 20 documents by default and at most 100 (`limit`). When there are more, the result says so.
-- One `find` result is capped at about 100,000 characters.
+- One `find` result is capped at about 100,000 characters. A single document longer than that is cut, with a note to use a projection.
 - Strings longer than 2000 characters, and binary data over 2000 bytes, are cut with a note of their full size: `"…" /* 150000 bytes, cut */`.
 - `find` stops reading once the documents add up to about 4 MB, so large documents do not fill the memory first; the result then says more exist.
 - Each call stops after 30 seconds (`-timeout`), and the operation is stopped on the server.
