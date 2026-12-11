@@ -432,7 +432,7 @@ func TestConnFormNewPasswordSaveFails(t *testing.T) {
 		h.store.saveErr = errors.New("disk full")
 		h.keys("space", "c", "ctrl+e")
 		f := h.m.popup.(*connForm)
-	f.fields[ffURI].in.SetValue("mongodb://reader@127.0.0.1:27017")
+		f.fields[ffURI].in.SetValue("mongodb://reader@127.0.0.1:27017")
 		f.fields[ffPassword].in.SetValue("new")
 		h.keys("enter")
 		if h.m.popup != f || !strings.Contains(f.err, "disk full") {
