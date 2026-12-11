@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,14 +58,14 @@ func seedPaging(t *testing.T, env *testdb.Env, n int) {
 func idsOf(b *Buffer) []string {
 	var out []string
 	for _, d := range b.Docs {
-		out = append(out, d.Lookup("_id").ObjectID().Hex())
+		out = append(out, d.Lookup("_id").String())
 	}
 	return out
 }
 
 // walk pages forward to the end, then backward to the start, and checks
 // every document is seen exactly once in each direction.
-func walkAll(t *testing.T, h *harness, env *testdb.Env, b *Buffer, n int, label string) {
+func walkAll(t *testing.T, h *harness, env *testdb.Env, b *Buffer, coll string, n int, label string) {
 	t.Helper()
 	h.run(h.m.loadPage(b, moveFirst))
 	seen := map[string]bool{}
@@ -85,13 +87,13 @@ func walkAll(t *testing.T, h *harness, env *testdb.Env, b *Buffer, n int, label 
 		t.Fatalf("%s forward: saw %d of %d documents", label, len(seen), n)
 	}
 	// the pages, joined, must equal one server-side sort of everything
-	all, err := h.m.sources[b.Conn].Find(context.Background(), env.DB, "paging",
-		readonly.FindQuery{Sort: b.sortDoc(false), Limit: readonly.MaxLimit})
+	all, err := h.m.sources[b.Conn].Find(context.Background(), env.DB, coll,
+		readonly.FindQuery{Sort: b.sortDoc(false), Projection: b.proj.Doc, Limit: readonly.MaxLimit})
 	if err != nil || len(all) != n {
 		t.Fatalf("reference sort: %d docs, %v", len(all), err)
 	}
 	for i, d := range all {
-		if id := d.Lookup("_id").ObjectID().Hex(); order[i] != id {
+		if id := d.Lookup("_id").String(); order[i] != id {
 			t.Fatalf("%s: position %d is %s, server order says %s", label, i, order[i], id)
 		}
 	}
@@ -150,7 +152,7 @@ func TestKeysetPagingCoversEveryDocument(t *testing.T) {
 	}
 	for _, s := range sorts {
 		b.SortKeys = s.keys
-		walkAll(t, h, env, b, n, s.label)
+		walkAll(t, h, env, b, "paging", n, s.label)
 	}
 
 	// last page jump: the very last documents in sort order
@@ -159,6 +161,112 @@ func TestKeysetPagingCoversEveryDocument(t *testing.T) {
 	last := b.Docs[len(b.Docs)-1].Lookup("seq").Int32()
 	if last != n-1 || !b.AtEnd {
 		t.Errorf("last page should end with seq %d, got %d", n-1, last)
+	}
+}
+
+// Values of different types, arrays among them, sort by MongoDB's type
+// order; $gt and $lt only compare within a type, so paging by key would
+// skip or repeat documents. Every page, both ways, must match one sort.
+func TestPagingMixedTypes(t *testing.T) {
+	h, env := realHarness(t)
+	values := []any{
+		int32(2), "N/A", bson.A{5, 1}, bson.A{0, 9}, 3.5, nil, bson.A{}, bson.A{"x", 4},
+		bson.D{{Key: "k", Value: 1}}, true, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), int64(-7), "abc",
+	}
+	ids := []any{int32(1), "a", bson.NewObjectID(), 2.5, "b", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), int64(3)}
+	var docs []any
+	const n = 120
+	for i := 0; i < n; i++ {
+		d := bson.D{{Key: "_id", Value: ids[i%len(ids)]}}
+		switch v := ids[i%len(ids)].(type) { // unique _ids of mixed types
+		case int32:
+			d[0].Value = v + int32(i)*10
+		case int64:
+			d[0].Value = v + int64(i)*10
+		case float64:
+			d[0].Value = v + float64(i)*10
+		case string:
+			d[0].Value = v + strconv.Itoa(i)
+		case bson.ObjectID:
+			d[0].Value = bson.NewObjectID()
+		case time.Time:
+			d[0].Value = v.Add(time.Duration(i) * time.Hour)
+		}
+		if i%9 != 0 { // missing on some
+			d = append(d, bson.E{Key: "a", Value: values[i%len(values)]})
+		}
+		d = append(d, bson.E{Key: "seq", Value: i})
+		docs = append(docs, d)
+	}
+	if _, err := env.Client.Database(env.DB).Collection("mixed").InsertMany(context.Background(), docs); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadColls("local"))
+	h.run(h.m.openColl("local", env.DB, "mixed", false, ""))
+	b := h.m.curBuf()
+	b.Limit = 7
+	for _, s := range []struct {
+		label string
+		keys  []filter.SortKey
+	}{
+		{"_id asc", nil},
+		{"_id desc", []filter.SortKey{{Field: "_id", Desc: true}}},
+		{"a asc", []filter.SortKey{{Field: "a"}}},
+		{"a desc", []filter.SortKey{{Field: "a", Desc: true}}},
+	} {
+		b.SortKeys = s.keys
+		walkAll(t, h, env, b, "mixed", n, s.label)
+
+		// the last page holds the last documents in sort order (from an _id
+		// keyset its offset is only known once counted)
+		all, err := h.m.sources[b.Conn].Find(context.Background(), env.DB, "mixed",
+			readonly.FindQuery{Sort: b.sortDoc(false), Limit: readonly.MaxLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.run(h.m.loadPage(b, moveFirst))
+		h.run(h.m.page(b, moveLast))
+		got := idsOf(b)
+		var want []string
+		for _, d := range all[n-len(got):] {
+			want = append(want, d.Lookup("_id").String())
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") || !b.AtEnd || b.OffsetKnown && b.Offset != int64(n-len(got)) {
+			t.Errorf("%s: last page %v at %d, want %v at %d", s.label, got, b.Offset, want, n-len(got))
+		}
+	}
+}
+
+// {_id: 0} is sent as typed: no view shows the _id, while paging still
+// covers every document.
+func TestProjectionWithoutID(t *testing.T) {
+	h, env := realHarness(t)
+	const n = 120
+	seedPaging(t, env, n)
+	h.run(h.m.loadColls("local"))
+	h.run(h.m.openColl("local", env.DB, "paging", false, ""))
+	b := h.m.curBuf()
+	b.Proj = "{_id: 0, seq: 1}"
+	h.run(h.m.loadPage(b, moveFirst))
+	seen := map[int32]bool{}
+	for guard := 0; guard < n; guard++ {
+		for _, d := range b.Docs {
+			if _, err := d.LookupErr("_id"); err == nil {
+				t.Fatalf("_id fetched: %s", d)
+			}
+			seen[d.Lookup("seq").Int32()] = true
+		}
+		if b.AtEnd {
+			break
+		}
+		h.run(h.m.page(b, moveNext))
+	}
+	if len(seen) != n {
+		t.Errorf("saw %d of %d documents", len(seen), n)
+	}
+	b.View = viewJSON
+	if s := h.m.render(); strings.Contains(s, `"_id"`) || !strings.Contains(s, `"seq"`) {
+		t.Errorf("JSON view must show seq and no _id")
 	}
 }
 

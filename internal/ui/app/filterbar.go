@@ -208,11 +208,7 @@ func parseBar(texts [nFields]string) (barState, int, error) {
 	if st.sortKeys, err = filter.ParseSort(texts[fSort]); err != nil {
 		return st, fSort, err
 	}
-	var sortFields []string
-	for _, k := range filter.PagingKeys(st.sortKeys) {
-		sortFields = append(sortFields, k.Field)
-	}
-	p, err := filter.ParseProjection(texts[fProj], sortFields)
+	p, err := filter.ParseProjection(texts[fProj])
 	if err != nil {
 		return st, fProj, err
 	}

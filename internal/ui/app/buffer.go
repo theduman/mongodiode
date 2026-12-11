@@ -58,10 +58,10 @@ type Buffer struct {
 	proj     filter.Projection
 
 	Docs []bson.Raw
-	// keyset paging
+	// paging: by _id keyset in the default order, otherwise by skip
 	pageCond     bson.D // keyset condition that produced the current page (for reload)
 	pageReversed bool
-	Offset       int64 // index of the first doc on this page (display only)
+	Offset       int64 // index of the first doc on this page
 	OffsetKnown  bool
 	AtStart      bool
 	AtEnd        bool
@@ -167,12 +167,11 @@ func (b *Buffer) FullName() string { return b.DB + "." + b.Coll }
 // pagingKeys is the sort with the _id tie breaker appended.
 func (b *Buffer) pagingKeys() []filter.SortKey { return filter.PagingKeys(b.SortKeys) }
 
-func (b *Buffer) sortFields() []string {
-	var out []string
-	for _, k := range b.pagingKeys() {
-		out = append(out, k.Field)
-	}
-	return out
+// keyset reports whether pages continue from the last _id. That is only
+// exact in _id order (an _id is never an array) and needs the _id in the
+// documents; any other order pages with skip.
+func (b *Buffer) keyset() bool {
+	return !b.proj.HideID && (len(b.SortKeys) == 0 || len(b.SortKeys) == 1 && b.SortKeys[0].Field == "_id")
 }
 
 func (b *Buffer) limit() int {
@@ -193,16 +192,6 @@ func (b *Buffer) sortDoc(reversed bool) bson.D {
 		d = append(d, bson.E{Key: k.Field, Value: dir})
 	}
 	return d
-}
-
-// boundary returns the sort key values of a document for keyset paging.
-func (b *Buffer) boundary(doc bson.Raw) []filter.Bound {
-	keys := b.pagingKeys()
-	out := make([]filter.Bound, len(keys))
-	for i, k := range keys {
-		out[i].V, out[i].Has = bsonfmt.Lookup(doc, k.Field)
-	}
-	return out
 }
 
 func humanCount(n int64) string {
@@ -397,9 +386,24 @@ func stableSort(s []string, less func(a, b string) bool) {
 }
 
 // findQuery builds the query for a page move and returns the keyset
-// condition used, so the page can be reloaded later.
+// condition used, so the page can be reloaded later. With skip paging the
+// page starts at q.Skip; the last page needs the total, so its Skip is set
+// by the caller.
 func (b *Buffer) findQuery(move pageMove, userFilter bson.D) (readonly.FindQuery, bson.D, bool) {
-	q := readonly.FindQuery{Limit: int64(b.limit()), Projection: b.proj.Doc}
+	q := readonly.FindQuery{Limit: int64(b.limit()), Projection: b.proj.Doc, Filter: userFilter}
+	if !b.keyset() {
+		q.Sort = b.sortDoc(false)
+		switch q.Skip = int64(b.Skip); move {
+		case moveNext:
+			q.Skip = b.Offset + int64(len(b.Docs))
+		case movePrev:
+			q.Skip = max(b.Offset-int64(b.limit()), int64(b.Skip))
+		case moveReload:
+			q.Skip = b.Offset
+		}
+		return q, nil, false
+	}
+	desc := len(b.SortKeys) == 1 && b.SortKeys[0].Desc
 	reversed := false
 	var cond bson.D
 	switch move {
@@ -410,11 +414,11 @@ func (b *Buffer) findQuery(move pageMove, userFilter bson.D) (readonly.FindQuery
 		cond, reversed = b.pageCond, b.pageReversed
 	case moveNext:
 		if len(b.Docs) > 0 {
-			cond = filter.After(b.pagingKeys(), b.boundary(b.Docs[len(b.Docs)-1]), true)
+			cond = filter.AfterID(b.Docs[len(b.Docs)-1].Lookup("_id"), !desc)
 		}
 	case movePrev:
 		if len(b.Docs) > 0 {
-			cond = filter.After(b.pagingKeys(), b.boundary(b.Docs[0]), false)
+			cond = filter.AfterID(b.Docs[0].Lookup("_id"), desc)
 			reversed = true
 		}
 	}

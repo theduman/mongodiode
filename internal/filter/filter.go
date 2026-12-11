@@ -463,15 +463,15 @@ func FormatSort(keys []SortKey) string {
 // ---------------------------------------------------------------- projection
 
 type Projection struct {
-	Doc     bson.D          // what is sent (nil = all fields)
+	Doc     bson.D          // what is sent, as typed (nil = all fields)
 	Include []string        // included paths in typed order (inclusion projection)
 	Exclude map[string]bool // excluded paths (exclusion projection)
-	HideID  bool            // {_id: 0}: _id is still fetched for paging but not shown
+	HideID  bool            // {_id: 0}: the documents come without _id
 }
 
-// ParseProjection reads the projection and makes sure _id and the sort
-// fields are fetched, because keyset paging needs them.
-func ParseProjection(text string, sortFields []string) (Projection, error) {
+// ParseProjection reads the projection. It is sent as typed: what the
+// server returns is what is shown.
+func ParseProjection(text string) (Projection, error) {
 	d, err := Parse(text)
 	if err != nil || len(d) == 0 {
 		return Projection{}, err
@@ -485,7 +485,6 @@ func ParseProjection(text string, sortFields []string) (Projection, error) {
 		switch {
 		case e.Key == "_id" && isNum && n == 0:
 			p.HideID = true
-			continue // still fetched
 		case isNum && n == 0:
 			p.Exclude[e.Key] = true
 		case e.Key != "_id":
@@ -494,17 +493,6 @@ func ParseProjection(text string, sortFields []string) (Projection, error) {
 			}
 		}
 		p.Doc = append(p.Doc, e)
-	}
-	for _, f := range sortFields {
-		if f == "_id" {
-			continue
-		}
-		if covered(f, p.Exclude) {
-			return Projection{}, fmt.Errorf("sort field %s cannot be hidden (paging needs it)", f)
-		}
-		if len(p.Include) > 0 && !covered(f, includeSet(p.Include)) {
-			p.Doc = append(p.Doc, bson.E{Key: f, Value: 1})
-		}
 	}
 	return p, nil
 }
@@ -526,28 +514,6 @@ func direction01(v any) (float64, bool) {
 	return 0, false
 }
 
-func includeSet(paths []string) map[string]bool {
-	m := map[string]bool{}
-	for _, p := range paths {
-		m[p] = true
-	}
-	return m
-}
-
-// covered: path or one of its parents is in set.
-func covered(path string, set map[string]bool) bool {
-	for p := path; ; {
-		if set[p] {
-			return true
-		}
-		i := strings.LastIndexByte(p, '.')
-		if i < 0 {
-			return false
-		}
-		p = p[:i]
-	}
-}
-
 // ---------------------------------------------------------------- paging
 
 // And combines two filters (either may be empty).
@@ -561,59 +527,48 @@ func And(a, b bson.D) bson.D {
 	return bson.D{{Key: "$and", Value: bson.A{a, b}}}
 }
 
-// Bound is a sort key value of the boundary document; Has is false when
-// the field is missing.
-type Bound struct {
-	V   bson.RawValue
-	Has bool
+// typeOrder is MongoDB's order of BSON types when sorting, with the
+// $type alias of each; types with the same rank compare by value (all
+// numbers, string and symbol).
+var typeOrder = []struct {
+	t     bson.Type
+	alias string
+	rank  int
+}{
+	{bson.TypeMinKey, "minKey", 0}, {bson.TypeUndefined, "undefined", 1}, {bson.TypeNull, "null", 2},
+	{bson.TypeInt32, "int", 3}, {bson.TypeInt64, "long", 3}, {bson.TypeDouble, "double", 3}, {bson.TypeDecimal128, "decimal", 3},
+	{bson.TypeString, "string", 4}, {bson.TypeSymbol, "symbol", 4},
+	{bson.TypeEmbeddedDocument, "object", 5}, {bson.TypeArray, "array", 6}, {bson.TypeBinary, "binData", 7},
+	{bson.TypeObjectID, "objectId", 8}, {bson.TypeBoolean, "bool", 9}, {bson.TypeDateTime, "date", 10},
+	{bson.TypeTimestamp, "timestamp", 11}, {bson.TypeRegex, "regex", 12}, {bson.TypeDBPointer, "dbPointer", 13},
+	{bson.TypeJavaScript, "javascript", 14}, {bson.TypeCodeWithScope, "javascriptWithScope", 15}, {bson.TypeMaxKey, "maxKey", 16},
 }
 
-// After builds the keyset condition for the page after (or before) the
-// boundary document. keys come from PagingKeys and end with _id, bounds
-// holds the boundary's value for each key. forward=true means "documents
-// that come after the boundary in sort order". The condition is the usual
-// lexicographic one: (k1 > v1) or (k1 = v1 and k2 > v2) or …
-// Missing/null values sort lowest and are handled explicitly because
-// $gt/$lt never match null.
-func After(keys []SortKey, bounds []Bound, forward bool) bson.D {
-	var or bson.A
-	var prefix bson.D
-	for i, k := range keys {
-		b := bounds[i]
-		null := !b.Has || b.V.Type == bson.TypeNull
-		up := k.Desc == !forward // walking towards larger values
-		var step bson.D
-		switch {
-		case null && up:
-			step = bson.D{{Key: k.Field, Value: bson.D{{Key: "$exists", Value: true}, {Key: "$ne", Value: nil}}}}
-		case null:
-			// nothing sorts below null
-		case up || k.Field == "_id": // _id is never null
-			op := "$gt"
-			if !up {
-				op = "$lt"
-			}
-			step = bson.D{{Key: k.Field, Value: bson.D{{Key: op, Value: b.V}}}}
-		default:
-			step = bson.D{{Key: "$or", Value: bson.A{
-				bson.D{{Key: k.Field, Value: bson.D{{Key: "$lt", Value: b.V}}}},
-				bson.D{{Key: k.Field, Value: nil}},
-			}}}
+// AfterID builds the keyset condition for the page after an _id: larger
+// _ids when up, smaller ones otherwise. $gt and $lt only compare values of
+// the same type group, so the _ids of the types that sort after (or before)
+// are added with $type. _id is never an array, which keeps this exact; a
+// sort on any other field pages with skip instead.
+func AfterID(id bson.RawValue, up bool) bson.D {
+	op := "$gt"
+	if !up {
+		op = "$lt"
+	}
+	cmp := bson.D{{Key: "_id", Value: bson.D{{Key: op, Value: id}}}}
+	r := -1
+	for _, o := range typeOrder {
+		if o.t == id.Type {
+			r = o.rank
 		}
-		if step != nil {
-			or = append(or, append(slices.Clone(prefix), step...))
+	}
+	var others bson.A
+	for _, o := range typeOrder {
+		if r >= 0 && (up && o.rank > r || !up && o.rank < r) {
+			others = append(others, o.alias)
 		}
-		prefix = append(prefix, bson.E{Key: k.Field, Value: valueOrNull(b.V, b.Has)})
 	}
-	if len(or) == 1 {
-		return or[0].(bson.D)
+	if len(others) == 0 {
+		return cmp
 	}
-	return bson.D{{Key: "$or", Value: or}}
-}
-
-func valueOrNull(v bson.RawValue, has bool) any {
-	if !has {
-		return nil
-	}
-	return v
+	return bson.D{{Key: "$or", Value: bson.A{cmp, bson.D{{Key: "_id", Value: bson.D{{Key: "$type", Value: others}}}}}}}
 }

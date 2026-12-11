@@ -163,77 +163,53 @@ func keyString(keys []SortKey) string {
 }
 
 func TestParseProjection(t *testing.T) {
-	p, err := ParseProjection(`{name: 1, "meta.src": 1, _id: 0}`, []string{"total", "_id"})
+	p, err := ParseProjection(`{name: 1, "meta.src": 1, _id: 0}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !p.HideID || strings.Join(p.Include, ",") != "name,meta.src" {
 		t.Errorf("projection: %+v", p)
 	}
-	// _id:0 is not sent (paging needs _id); the sort field is added
-	if got := ext(t, p.Doc); got != `{"name":1,"meta.src":1,"total":1}` {
+	// sent as typed: _id:0 included, nothing added for paging
+	if got := ext(t, p.Doc); got != `{"name":1,"meta.src":1,"_id":0}` {
 		t.Errorf("doc: %s", got)
 	}
-	p, _ = ParseProjection(`{password: 0}`, nil)
+	p, _ = ParseProjection(`{password: 0}`)
 	if !p.Exclude["password"] || len(p.Include) != 0 {
 		t.Errorf("exclusion: %+v", p)
 	}
-	if _, err := ParseProjection(`{meta: 0}`, []string{"a", "meta.src"}); err == nil {
-		t.Errorf("excluding a sort field must fail")
-	}
-	if p, _ := ParseProjection(`{meta: 1}`, []string{"meta.src"}); len(p.Doc) != 1 {
-		t.Errorf("sort field covered by its parent must not be added: %v", p.Doc)
-	}
-	if p, err := ParseProjection("", []string{"x"}); err != nil || p.Doc != nil {
+	if p, err := ParseProjection(""); err != nil || p.Doc != nil {
 		t.Errorf("empty projection")
 	}
 }
 
-func rv(t *testing.T, v any) Bound {
+func rv(t *testing.T, v any) bson.RawValue {
 	t.Helper()
 	typ, raw, err := bson.MarshalValue(v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Bound{V: bson.RawValue{Type: typ, Value: raw}, Has: true}
+	return bson.RawValue{Type: typ, Value: raw}
 }
 
-func TestAfter(t *testing.T) {
+func TestAfterID(t *testing.T) {
 	id := bson.NewObjectID()
-	idb := rv(t, id)
 	oid := `{"$oid":"` + id.Hex() + `"}`
-	idAsc := PagingKeys(nil)
-	if got := ext(t, After(idAsc, []Bound{idb}, true)); got != `{"_id":{"$gt":`+oid+`}}` {
-		t.Errorf("_id asc forward: %s", got)
-	}
-	if got := ext(t, After([]SortKey{{"_id", true}}, []Bound{idb}, true)); got != `{"_id":{"$lt":`+oid+`}}` {
-		t.Errorf("_id desc forward: %s", got)
-	}
-	score := PagingKeys([]SortKey{{"score", false}})
-	five := rv(t, int32(5))
-	got := ext(t, After(score, []Bound{five, idb}, true))
-	if got != `{"$or":[{"score":{"$gt":5}},{"score":5,"_id":{"$gt":`+oid+`}}]}` {
-		t.Errorf("field asc forward: %s", got)
-	}
-	got = ext(t, After(score, []Bound{five, idb}, false))
-	if !strings.Contains(got, `{"score":null}`) || !strings.Contains(got, `{"score":5,"_id":{"$lt":`) {
-		t.Errorf("backward must include nulls: %s", got)
-	}
-	got = ext(t, After(score, []Bound{{}, idb}, true))
-	if got != `{"$or":[{"score":{"$exists":true,"$ne":null}},{"score":null,"_id":{"$gt":`+oid+`}}]}` {
-		t.Errorf("forward from a null boundary: %s", got)
-	}
-	got = ext(t, After(score, []Bound{{}, idb}, false))
-	if got != `{"score":null,"_id":{"$lt":`+oid+`}}` {
-		t.Errorf("backward from a null boundary: %s", got)
-	}
-	// two keys, mixed directions
-	keys := PagingKeys([]SortKey{{"status", false}, {"total", true}})
-	got = ext(t, After(keys, []Bound{rv(t, "paid"), rv(t, 10.5), idb}, true))
-	want := `{"$or":[{"status":{"$gt":"paid"}},` +
-		`{"status":"paid","$or":[{"total":{"$lt":10.5}},{"total":null}]},` +
-		`{"status":"paid","total":10.5,"_id":{"$lt":` + oid + `}}]}`
+	// ObjectIds: larger ones, or a type that sorts after ObjectId
+	got := ext(t, AfterID(rv(t, id), true))
+	want := `{"$or":[{"_id":{"$gt":` + oid + `}},{"_id":{"$type":["bool","date","timestamp","regex","dbPointer","javascript","javascriptWithScope","maxKey"]}}]}`
 	if got != want {
-		t.Errorf("two keys:\n got %s\nwant %s", got, want)
+		t.Errorf("ObjectId up:\n got %s\nwant %s", got, want)
+	}
+	// a number going down: smaller numbers, or null / undefined / minKey;
+	// strings (and every other type) sort after numbers
+	got = ext(t, AfterID(rv(t, int32(5)), false))
+	want = `{"$or":[{"_id":{"$lt":5}},{"_id":{"$type":["minKey","undefined","null"]}}]}`
+	if got != want {
+		t.Errorf("number down:\n got %s\nwant %s", got, want)
+	}
+	// nothing sorts after maxKey
+	if got := ext(t, AfterID(rv(t, bson.MaxKey{}), true)); got != `{"_id":{"$gt":{"$maxKey":1}}}` {
+		t.Errorf("maxKey up: %s", got)
 	}
 }

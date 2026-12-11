@@ -169,6 +169,8 @@ type loadedMsg struct {
 	docs     []bson.Raw
 	cond     bson.D
 	reversed bool
+	skip     int64 // skip paging: where the page starts; -1 = keyset paging
+	total    int64 // exact count read for the last page; -1 = not read
 	est      int64 // -1 = not fetched
 	err      error
 	elapsed  time.Duration
@@ -482,13 +484,18 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 		b.Err = err
 		return m.setMsg("Query: "+err.Error(), true)
 	}
-	proj, err := filter.ParseProjection(b.Proj, b.sortFields())
+	proj, err := filter.ParseProjection(b.Proj)
 	if err != nil {
 		b.Err = err
 		return m.setMsg("Projection: "+err.Error(), true)
 	}
 	b.proj = proj
 	q, cond, reversed := b.findQuery(move, uf)
+	skipPaging := !b.keyset()
+	total := int64(-1)
+	if b.Exact {
+		total = b.Total
+	}
 	b.Seq++
 	b.Loading, b.Err = true, nil
 	seq, id, db, coll := b.Seq, b.ID, b.DB, b.Coll
@@ -496,21 +503,40 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 	ctx := b.newLoadCtx(move)
 	return func() tea.Msg {
 		start := time.Now()
+		msg := loadedMsg{bufID: id, seq: seq, move: move, cond: cond, reversed: reversed, skip: -1, total: -1, est: -1}
+		if skipPaging {
+			if move == moveLast {
+				// the last page starts at total-limit: the reverse sort is
+				// not the exact reverse when a sort field holds arrays
+				if total < 0 {
+					n, err := src.Count(ctx, db, coll, uf)
+					if err != nil {
+						msg.err = err
+						return msg
+					}
+					total = n
+				}
+				msg.total = total
+				q.Skip = max(total-q.Limit, q.Skip)
+			}
+			msg.skip = q.Skip
+		}
 		docs, err := src.Find(ctx, db, coll, q)
-		elapsed := time.Since(start)
+		msg.elapsed = time.Since(start)
 		if err != nil {
-			return loadedMsg{bufID: id, seq: seq, move: move, err: err, est: -1}
+			msg.err = err
+			return msg
 		}
 		if reversed {
 			slices.Reverse(docs)
 		}
-		est := int64(-1)
+		msg.docs = docs
 		if wantEst {
 			if n, err := src.Estimated(ctx, db, coll); err == nil {
-				est = n
+				msg.est = n
 			}
 		}
-		return loadedMsg{bufID: id, seq: seq, move: move, docs: docs, cond: cond, reversed: reversed, est: est, elapsed: elapsed}
+		return msg
 	}
 }
 
@@ -540,39 +566,57 @@ func (m *Model) applyLoaded(b *Buffer, msg loadedMsg) tea.Cmd {
 	if b.Query != "" && msg.move == moveFirst && !b.Exact {
 		b.Total = -1
 	}
-	place := 0 // 0 first row, 1 last row, 2 keep
-	switch msg.move {
-	case moveFirst:
-		b.Offset, b.OffsetKnown, b.AtStart, b.AtEnd = int64(b.Skip), true, true, n < lim
-	case moveNext:
-		if n == 0 {
+	place := 0         // 0 first row, 1 last row, 2 keep
+	if msg.skip >= 0 { // skip paging
+		if msg.move == moveNext && n == 0 {
 			b.AtEnd = true
 			return m.setMsg("last page", false)
 		}
-		b.Offset += int64(len(b.Docs))
-		b.AtStart, b.AtEnd = false, n < lim
-	case movePrev:
-		if n < lim {
-			return m.loadPage(b, moveFirst)
+		b.Offset, b.OffsetKnown = msg.skip, true
+		b.AtStart, b.AtEnd = msg.skip <= int64(b.Skip), n < lim || msg.move == moveLast
+		if msg.total >= 0 {
+			b.Total, b.Exact = msg.total, true
 		}
-		if b.OffsetKnown {
-			b.Offset = max(b.Offset-int64(n), 0)
+		switch msg.move {
+		case movePrev, moveLast:
+			place = 1
+		case moveReload:
+			place = 2
 		}
-		b.AtEnd, b.AtStart = false, b.OffsetKnown && b.Offset <= int64(b.Skip)
-		place = 1
-	case moveLast:
-		b.AtEnd, b.AtStart = true, n < lim
-		switch {
-		case b.AtStart:
-			b.Offset, b.OffsetKnown = 0, true
-		case b.Exact:
-			b.Offset, b.OffsetKnown = b.Total-int64(n), true
-		default:
-			b.OffsetKnown = false
+	} else {
+		switch msg.move {
+		case moveFirst:
+			b.Offset, b.OffsetKnown, b.AtStart, b.AtEnd = int64(b.Skip), true, true, n < lim
+		case moveNext:
+			if n == 0 {
+				b.AtEnd = true
+				return m.setMsg("last page", false)
+			}
+			b.Offset += int64(len(b.Docs))
+			b.AtStart, b.AtEnd = false, n < lim
+		case movePrev:
+			if n < lim {
+				return m.loadPage(b, moveFirst)
+			}
+			if b.OffsetKnown {
+				b.Offset = max(b.Offset-int64(n), 0)
+			}
+			b.AtEnd, b.AtStart = false, b.OffsetKnown && b.Offset <= int64(b.Skip)
+			place = 1
+		case moveLast:
+			b.AtEnd, b.AtStart = true, n < lim
+			switch {
+			case b.AtStart:
+				b.Offset, b.OffsetKnown = 0, true
+			case b.Exact:
+				b.Offset, b.OffsetKnown = b.Total-int64(n), true
+			default:
+				b.OffsetKnown = false
+			}
+			place = 1
+		case moveReload:
+			place = 2
 		}
-		place = 1
-	case moveReload:
-		place = 2
 	}
 	b.Docs = msg.docs
 	b.pageCond, b.pageReversed = msg.cond, msg.reversed
