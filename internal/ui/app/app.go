@@ -70,12 +70,15 @@ type Model struct {
 
 	sources    map[string]Source
 	connecting map[string]bool
-	spinning   bool // a spinner tick is scheduled
-	active     string
-	dbs        map[string][]string
-	colls      map[string][]collRef
-	meta       map[string]*collMeta // conn\x00db\x00coll
-	metaLoad   map[string]bool
+	// connGen goes up when a connection is dropped (edited, deleted or
+	// disconnected): a connect still running is for the old settings
+	connGen  map[string]int
+	spinning bool // a spinner tick is scheduled
+	active   string
+	dbs      map[string][]string
+	colls    map[string][]collRef
+	meta     map[string]*collMeta // conn\x00db\x00coll
+	metaLoad map[string]bool
 
 	sideVisible bool
 	sideW       int
@@ -131,7 +134,7 @@ func New(opts Options) *Model {
 		opts.Store = FileStore(config.DefaultPath())
 	}
 	return &Model{
-		opts: opts, sources: map[string]Source{}, connecting: map[string]bool{},
+		opts: opts, sources: map[string]Source{}, connecting: map[string]bool{}, connGen: map[string]int{},
 		dbs: map[string][]string{}, colls: map[string][]collRef{},
 		meta: map[string]*collMeta{}, metaLoad: map[string]bool{},
 		sideVisible: true, sideW: 30, expanded: map[string]bool{},
@@ -143,12 +146,14 @@ func New(opts Options) *Model {
 
 type connectedMsg struct {
 	name string
+	gen  int // connGen when the connect started
 	src  Source
 	err  error
 }
 
 type collsMsg struct {
 	conn  string
+	src   Source // the connection they were read from
 	dbs   []string
 	colls []collRef
 	err   error
@@ -163,6 +168,7 @@ type estimatesMsg struct {
 
 type metaMsg struct {
 	conn, db, coll string
+	src            Source
 	meta           *collMeta
 }
 
@@ -236,12 +242,12 @@ func (m *Model) connect(name string) tea.Cmd {
 		return nil
 	}
 	m.connecting[name] = true
-	connect := m.opts.Connect
+	connect, gen := m.opts.Connect, m.connGen[name]
 	return tea.Batch(m.setMsg("connecting: "+name+" ("+c.Redacted()+")…", false), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		src, err := connect(ctx, c)
-		return connectedMsg{name: name, src: src, err: err}
+		return connectedMsg{name: name, gen: gen, src: src, err: err}
 	})
 }
 
@@ -254,13 +260,13 @@ func (m *Model) loadColls(conn string) tea.Cmd {
 	scope := c.Database // a connection with a database only lists that one
 	return func() tea.Msg {
 		ctx := context.Background()
-		msg := collsMsg{conn: conn}
+		msg := collsMsg{conn: conn, src: src}
 		if scope != "" {
 			msg.dbs = []string{scope}
 		} else {
 			dbs, err := src.Databases(ctx)
 			if err != nil {
-				return collsMsg{conn: conn, err: err}
+				return collsMsg{conn: conn, src: src, err: err}
 			}
 			for _, d := range dbs {
 				msg.dbs = append(msg.dbs, d.Name)
@@ -270,7 +276,7 @@ func (m *Model) loadColls(conn string) tea.Cmd {
 			cs, err := src.Collections(ctx, db)
 			if err != nil {
 				if scope != "" {
-					return collsMsg{conn: conn, err: err}
+					return collsMsg{conn: conn, src: src, err: err}
 				}
 				continue // e.g. no privilege on that database
 			}
@@ -360,7 +366,7 @@ func (m *Model) loadMeta(conn, db, coll string, force bool) tea.Cmd {
 				cm.indexes = ix
 			}
 		}
-		return metaMsg{conn: conn, db: db, coll: coll, meta: cm}
+		return metaMsg{conn: conn, db: db, coll: coll, src: src, meta: cm}
 	}
 }
 
@@ -759,6 +765,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case connectedMsg:
+		if msg.gen != m.connGen[msg.name] {
+			// the settings changed (or it was removed) while connecting
+			if msg.src != nil {
+				_ = msg.src.Close()
+			}
+			return m, nil
+		}
 		delete(m.connecting, msg.name)
 		if msg.err != nil {
 			return m, m.setMsg(msg.name+": "+msg.err.Error(), true)
@@ -776,6 +789,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.loadColls(msg.name), status)
 
 	case collsMsg:
+		if m.sources[msg.conn] != msg.src {
+			return m, nil // disconnected or reconnected meanwhile
+		}
 		if msg.err != nil {
 			return m, m.setMsg("cannot list collections: "+msg.err.Error(), true)
 		}
@@ -806,6 +822,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.loadEstimates(msg.conn, msg.rest)
 
 	case metaMsg:
+		if m.sources[msg.conn] != msg.src {
+			return m, nil // disconnected or reconnected meanwhile
+		}
 		k := metaKey(msg.conn, msg.db, msg.coll)
 		delete(m.metaLoad, k)
 		m.meta[k] = msg.meta
