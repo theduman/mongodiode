@@ -121,7 +121,7 @@ func TestToolsAreReadOnly(t *testing.T) {
 
 	var desc CollDescription
 	c.call("describe_collection", map[string]any{"connection": "local", "collection": "orders"}, &desc)
-	if desc.EstimatedDocs != 1000 || len(desc.Indexes) != 2 || desc.Indexes[1].Keys != "{status: 1}" || desc.SampleDocs != sampleDocs {
+	if desc.EstimatedDocs == nil || *desc.EstimatedDocs != 1000 || desc.View || len(desc.Indexes) != 2 || desc.Indexes[1].Keys != "{status: 1}" || desc.SampleDocs != sampleDocs {
 		t.Fatalf("describe: %+v", desc)
 	}
 	types := map[string]map[string]int{}
@@ -349,5 +349,21 @@ func TestFindDefaultSort(t *testing.T) {
 	i1, i2, i3 := strings.Index(text, `"_id" : 1`), strings.Index(text, `"_id" : 2`), strings.Index(text, `"_id" : 3`)
 	if isErr || i1 < 0 || !(i1 < i2 && i2 < i3) {
 		t.Errorf("default order:\n%s", text)
+	}
+}
+
+// A view has no indexes and no count of its own: describe says it is a
+// view and still samples its fields.
+func TestDescribeView(t *testing.T) {
+	env := testdb.New(t)
+	_, c := start(t, env, DefaultTimeout)
+	db := env.Client.Database(env.DB)
+	if err := db.CreateView(context.Background(), "paid", "orders", bson.A{bson.D{{Key: "$match", Value: bson.D{{Key: "status", Value: "paid"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	var desc CollDescription
+	text, isErr := c.call("describe_collection", map[string]any{"connection": "local", "collection": "paid"}, &desc)
+	if isErr || !desc.View || desc.EstimatedDocs != nil || len(desc.Indexes) != 0 || desc.SampleDocs == 0 || len(desc.Fields) == 0 {
+		t.Fatalf("describe view: %s", text)
 	}
 }

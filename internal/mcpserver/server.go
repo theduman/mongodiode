@@ -284,7 +284,8 @@ type IndexInfo struct {
 }
 
 type CollDescription struct {
-	EstimatedDocs int64       `json:"estimated_documents"`
+	View          bool        `json:"view,omitempty" jsonschema:"a view: no indexes and no estimate of its own (counting it runs its pipeline)"`
+	EstimatedDocs *int64      `json:"estimated_documents,omitempty"`
 	Indexes       []IndexInfo `json:"indexes"`
 	SampleDocs    int         `json:"sample_documents"`
 	Fields        []FieldInfo `json:"fields"`
@@ -298,12 +299,21 @@ func (s *Server) describeCollection(ctx context.Context, _ *mcp.CallToolRequest,
 	if err != nil {
 		return nil, out, err
 	}
-	if out.EstimatedDocs, err = cl.EstimatedCount(ctx, db, in.Collection); err != nil {
-		return nil, out, s.fail(ctx, err)
-	}
-	ixs, err := cl.ListIndexes(ctx, db, in.Collection)
+	colls, err := cl.ListCollections(ctx, db)
 	if err != nil {
 		return nil, out, s.fail(ctx, err)
+	}
+	out.View = slices.ContainsFunc(colls, func(c readonly.CollInfo) bool { return c.Name == in.Collection && c.View })
+	var ixs []readonly.IndexInfo
+	if !out.View {
+		n, err := cl.EstimatedCount(ctx, db, in.Collection)
+		if err != nil {
+			return nil, out, s.fail(ctx, err)
+		}
+		out.EstimatedDocs = &n
+		if ixs, err = cl.ListIndexes(ctx, db, in.Collection); err != nil {
+			return nil, out, s.fail(ctx, err)
+		}
 	}
 	for _, ix := range ixs {
 		keys := make([]string, len(ix.Keys))

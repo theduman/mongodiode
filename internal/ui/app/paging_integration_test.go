@@ -28,6 +28,7 @@ func realHarness(t *testing.T) (*harness, *testdb.Env) {
 		Clipboard:   func(string) error { return nil },
 		Now:         func() time.Time { return h.now },
 	})
+	spinTick = func() tea.Cmd { return nil } // the test clock stands still
 	h.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	h.run(h.m.Init())
 	return h, env
@@ -307,5 +308,26 @@ func TestFilterAgainstRealServer(t *testing.T) {
 	u := h.m.curBuf()
 	if u.Coll != "users" || len(u.Docs) != 1 {
 		t.Fatalf("follow: %s %d docs", u.Coll, len(u.Docs))
+	}
+}
+
+// A view opens without an estimate (that would run its pipeline) and its
+// index popup says it has none instead of failing.
+func TestOpenView(t *testing.T) {
+	h, env := realHarness(t)
+	seedPaging(t, env, 120)
+	db := env.Client.Database(env.DB)
+	if err := db.CreateView(context.Background(), "pv", "paging", bson.A{bson.D{{Key: "$match", Value: bson.D{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.run(h.m.loadColls("local"))
+	h.run(h.m.openColl("local", env.DB, "pv", false, ""))
+	b := h.m.curBuf()
+	if b.Err != nil || len(b.Docs) != DefaultLimit || b.Total != -1 {
+		t.Fatalf("view page: err=%v docs=%d total=%d", b.Err, len(b.Docs), b.Total)
+	}
+	h.keys("g", "i")
+	if !strings.Contains(h.m.msg, "views have no indexes") {
+		t.Errorf("index popup on a view: %q", h.m.msg)
 	}
 }

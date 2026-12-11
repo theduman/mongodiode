@@ -340,6 +340,7 @@ func (m *Model) loadMeta(conn, db, coll string, force bool) tea.Cmd {
 		return nil
 	}
 	m.metaLoad[k] = true
+	view := m.isView(conn, db, coll)
 	return func() tea.Msg {
 		ctx := context.Background()
 		cm := &collMeta{}
@@ -349,11 +350,17 @@ func (m *Model) loadMeta(conn, db, coll string, force bool) tea.Cmd {
 		} else {
 			cm.schema = schema.Infer(docs)
 		}
-		if ix, err := src.Indexes(ctx, db, coll); err == nil {
-			cm.indexes = ix
+		if !view { // a view has no indexes (the server refuses to list them)
+			if ix, err := src.Indexes(ctx, db, coll); err == nil {
+				cm.indexes = ix
+			}
 		}
 		return metaMsg{conn: conn, db: db, coll: coll, meta: cm}
 	}
+}
+
+func (m *Model) isView(conn, db, coll string) bool {
+	return slices.ContainsFunc(m.colls[conn], func(c collRef) bool { return c.db == db && c.name == coll && c.view })
 }
 
 func (m *Model) collEstimate(conn, db, coll string) int64 {
@@ -499,7 +506,8 @@ func (m *Model) loadPage(b *Buffer, move pageMove) tea.Cmd {
 	b.Seq++
 	b.Loading, b.Err = true, nil
 	seq, id, db, coll := b.Seq, b.ID, b.DB, b.Coll
-	wantEst := move == moveFirst && b.Query == ""
+	// a view has no count of its own: estimating it runs its pipeline
+	wantEst := move == moveFirst && b.Query == "" && !m.isView(b.Conn, b.DB, b.Coll)
 	ctx := b.newLoadCtx(move)
 	return func() tea.Msg {
 		start := time.Now()

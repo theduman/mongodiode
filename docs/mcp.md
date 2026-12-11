@@ -50,7 +50,7 @@ The agent lists the collections, looks at their fields and indexes, and writes t
 | `list_connections` | — | The exposed connections: name, hosts, user, database |
 | `list_databases` | `connection` | Databases (only the connection's own one if it has a `database`) |
 | `list_collections` | `connection`, optional `database` | Collections and views with estimated document counts |
-| `describe_collection` | `connection`, `collection`, optional `database` | Estimated count, indexes, and the fields and types found in 40 sample documents |
+| `describe_collection` | `connection`, `collection`, optional `database` | Estimated count, indexes, and the fields and types found in 40 sample documents. For a view: `view: true` and only the fields (a view has no indexes, and counting it runs its pipeline) |
 | `find` | `connection`, `collection`, optional `database`, `filter`, `projection`, `sort`, `skip`, `limit` | Documents in mongo shell format, and whether more exist |
 | `count` | `connection`, `collection`, optional `database`, `filter` | The number of matching documents |
 

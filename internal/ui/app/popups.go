@@ -211,6 +211,10 @@ func (m *Model) openSchemaFor(conn, db, coll string) {
 func (m *Model) openIndexes(b *Buffer) { m.openIndexesFor(b.Conn, b.DB, b.Coll) }
 
 func (m *Model) openIndexesFor(conn, db, coll string) {
+	if m.isView(conn, db, coll) {
+		m.setMsg(termtext.Line(coll)+" is a view: views have no indexes", false)
+		return
+	}
 	cm := m.meta[metaKey(conn, db, coll)]
 	if cm == nil {
 		m.setMsg("indexes are not loaded yet", true)
