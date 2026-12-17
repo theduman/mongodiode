@@ -213,6 +213,7 @@ func TestCancelRunningQuery(t *testing.T) {
 	if len(b.Docs) != DefaultLimit || b.Err != nil {
 		t.Fatalf("count cancel must keep the page: err=%v", b.Err)
 	}
+	h.keys("ctrl+c") // asks first
 	_, cmd = h.m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("ctrl+c must quit when idle")

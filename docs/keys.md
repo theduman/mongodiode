@@ -161,6 +161,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 |------|--------|
 | `:q` | Close the buffer (quit when none is open) |
 | `:qa` | Quit |
+| `ctrl-c ctrl-c` | Quit, from anywhere (once: cancel the running query) |
 | `:bd` | Close the buffer |
 | `:bn  :bp` | Next / previous buffer |
 | `:b N` | Go to buffer N |

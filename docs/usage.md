@@ -72,6 +72,8 @@ Documents load a page at a time (`:limit N` changes the page size). `ctrl-f` / `
 
 A query runs until the server finishes it. `esc` (or `ctrl-c`) cancels it, and the operation is stopped on the server too, not just abandoned.
 
+With no query running, `ctrl-c` twice quits the app, from anywhere. `:qa` quits at once.
+
 ## Changing keys
 
 Press `?`, move to an action with `j` / `k` and press:
