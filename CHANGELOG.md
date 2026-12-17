@@ -6,6 +6,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 - Indexes view next to JSON / Table / Tree (`tab`, `gi`, `:indexes` or a click): every index with its keys, unique or not, when a TTL index deletes documents (`30 days after createdAt`), and every other option the server lists: sparse, partial filter, collation, hidden, text weights …. It replaces the `gi` popup, which only showed keys and unique. The sidebar marks TTL indexes, and `⏎` on an index there shows the same details.
 - Fixed: when the indexes could not be read (e.g. no privilege), the index list was just empty. The error is now shown.
+
+## [1.1.0] - 2026-12-11
+
 - Editing a connection: when the hosts or the user in the URI change and the password field is left empty, the saved password is no longer sent to the new target, neither by "test connection" nor after saving (it is removed). The form says so; type the password again, or leave it empty for none.
 - The title bar tells a checked certificate from an unchecked one: `TLS ✓` normally (also with `tlsAllowInvalidHostnames`, which still checks the chain), a yellow `TLS (unverified)` for a remote server with `tlsInsecure=true`. Before, both showed the same green `TLS`.
 - MCP: `find` cuts strings longer than 2000 characters (binary data over 2000 bytes) with a note of their full size, like sqldiode, and stops reading once the documents add up to about 4 MB. Before, values were returned whole and up to 101 documents (each up to 16 MB) were read into memory before the 100K-character cap applied; the first document was always shown in full.
@@ -21,6 +24,16 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `NO_COLOR` and terminals without colors: the cursor, the active tab and badges are drawn in reverse video and selected rows underlined, so they stay visible without background colors.
 - `tlsAllowInvalidHostnames=true` in the URI now works: the certificate is checked against the CA file (`tlsCAFile` or `caFile`) but not the host name, e.g. through an SSH tunnel to `localhost`. The Go driver ignores the option, so before this the host name was still checked and the connection was refused.
 - `tlsAllowInvalidCertificates=true` in the URI is refused with a clear error. The Go driver ignores it, so the certificate was still checked and the connection failed with a confusing certificate error.
+- Fixed: paging with a sort on a field could skip documents (values of different types) or repeat them (arrays), and stop early. Only the default `_id` order still continues from the last `_id`; other sorts, and `{_id: 0}`, page with skip. `{_id: 0}` now also hides `_id` in the JSON and Tree views and in copies.
+- Fixed: the query parser read `{quantity: 1 2}` as `{quantity: 12}`. A missing comma is now an error. `\u` escapes of characters like emoji are decoded correctly.
+- Views: opening one no longer runs its pipeline for an estimated count, and MCP `describe_collection` works on a view (`view: true`, fields only) instead of failing.
+- Connecting no longer needs a primary when the connection reads from secondaries, and a `readPreference` in the URI wins over the connection's setting, with its tags and `maxStalenessSeconds`.
+- MCP: `find` without a sort now really sorts by `_id`, as documented.
+- Large documents: a page in the app stops after 32 MB and the next one continues, the schema sample reads at most 16 MB, and the first document of an MCP `find` is cut when it exceeds the result limit.
+- MCP: an unreachable server no longer makes calls to the other connections wait until the call times out. In the app, listing collections and loading their details stop after 30 seconds with an error instead of loading forever.
+- Fixed: a connect still running when its connection was edited, deleted or disconnected came back later and was used with the new settings. The late result is now ignored and the new settings connect.
+- Fixed: when saving the connections file failed, a newly typed password stayed in the keyring next to the old settings. The previous password is now put back.
+- Built with Go 1.26.12, which fixes three vulnerabilities in `net/http` (GO-2026-7049, GO-2026-7051, GO-2026-7052).
 
 ## [1.0.1] - 2026-12-09
 
@@ -37,5 +50,6 @@ First public release.
 - `ctrl-r` (twice) in the connection list deletes a connection and its saved password.
 - `find` never lets the server spill a sort to disk (`allowDiskUse: false`).
 
+[1.1.0]: https://github.com/theduman/mongodiode/releases/tag/v1.1.0
 [1.0.1]: https://github.com/theduman/mongodiode/releases/tag/v1.0.1
 [1.0.0]: https://github.com/theduman/mongodiode/releases/tag/v1.0.0
