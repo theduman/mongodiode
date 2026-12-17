@@ -15,7 +15,8 @@ import (
 )
 
 // Search (/, n, N) works on the current page in every view: table cells,
-// JSON lines and tree nodes (collapsed ones too; a match is opened).
+// JSON lines, tree nodes (collapsed ones too; a match is opened) and index
+// details.
 
 // searchRe matches the search term, ignoring case; nil when there is none.
 func (m *Model) searchRe() *regexp.Regexp {
@@ -43,6 +44,8 @@ func (m *Model) searchNext(b *Buffer, dir int) tea.Cmd {
 		return m.jumpJSON(b, dir)
 	case viewTree:
 		return m.jumpTree(b, dir)
+	case viewIndexes:
+		return m.jumpIndexes(b, dir)
 	}
 	return m.jumpSearch(b, dir)
 }
@@ -74,6 +77,19 @@ func (m *Model) searchCount(b *Buffer) (cur, total int) {
 		at := b.treeOrderIndex()
 		for i, n := range b.treeSearchOrder() {
 			if k, v := treeNodeHit(re, n); k || v {
+				total++
+				if i <= at {
+					cur++
+				}
+			}
+		}
+	case viewIndexes:
+		at := b.ixHit - 1
+		if at < 0 {
+			at = b.ixTop - 1
+		}
+		for i, l := range m.bufIndexText(b) {
+			if re.MatchString(l) {
 				total++
 				if i <= at {
 					cur++

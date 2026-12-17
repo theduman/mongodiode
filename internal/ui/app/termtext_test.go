@@ -32,7 +32,10 @@ func (evilSource) Collections(context.Context, string) ([]readonly.CollInfo, err
 	return []readonly.CollInfo{{Name: "c" + evil}}, nil
 }
 func (evilSource) Indexes(context.Context, string, string) ([]readonly.IndexInfo, error) {
-	return []readonly.IndexInfo{{Name: "i" + evil, Keys: []readonly.IndexKey{{Field: "f" + evil, Dir: "1" + evil}}}}, nil
+	ttl := int64(60)
+	opts, _ := bson.Marshal(bson.D{{Key: "o" + evil, Value: evil}, {Key: "partialFilterExpression", Value: bson.D{{Key: "p" + evil, Value: evil}}}})
+	elems, _ := bson.Raw(opts).Elements()
+	return []readonly.IndexInfo{{Name: "i" + evil, Keys: []readonly.IndexKey{{Field: "f" + evil, Dir: "1" + evil}}, TTL: &ttl, Options: elems}}, nil
 }
 func evilDocs() []bson.Raw {
 	d, _ := bson.Marshal(bson.D{{Key: "_id", Value: 1}, {Key: "k" + evil, Value: "v" + evil + "\nsecond line\tend"},
@@ -97,7 +100,7 @@ func TestDatabaseTextCannotSteerTheTerminal(t *testing.T) {
 
 	h.run(h.m.openColl("fake", "db"+evil, "c"+evil, false, ""))
 	b := h.m.curBuf()
-	for _, v := range []viewMode{viewJSON, viewTable, viewTree} {
+	for _, v := range []viewMode{viewJSON, viewTable, viewTree, viewIndexes} {
 		b.View = v
 		checkScreen(t, fmt.Sprintf("view %d", v), h.m.render())
 		h.keys("l", "K")
@@ -108,6 +111,8 @@ func TestDatabaseTextCannotSteerTheTerminal(t *testing.T) {
 	checkScreen(t, "schema", h.m.render())
 	h.keys("esc", "g", "i")
 	checkScreen(t, "indexes", h.m.render())
+	h.m.openIndexesFor("fake", "db"+evil, "c"+evil)
+	checkScreen(t, "indexes popup", h.m.render())
 	h.keys("esc")
 
 	h.run(h.m.countExact(b))

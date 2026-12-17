@@ -14,7 +14,7 @@ mongodiode is a read-only terminal browser for MongoDB with a built-in MCP serve
 | `internal/bsonfmt` | Formats BSON for cells, the tree and the JSON view |
 | `internal/schema` | Infers fields and types from sample documents |
 | `internal/mcpserver` | MCP tools: `list_connections`, `list_databases`, `list_collections`, `describe_collection`, `find`, `count` |
-| `internal/ui/app` | Bubble Tea model: buffers, views (JSON / Table / Tree), query bar, sidebar, popups |
+| `internal/ui/app` | Bubble Tea model: buffers, views (JSON / Table / Tree / Indexes), query bar, sidebar, popups |
 | `internal/tuikit` | Reusable UI pieces: grid, picker, keys, textinput, style |
 | `internal/config` | `~/.config/mongodiode/connections.yaml`; passwords live in the OS keyring, never in the file |
 | `internal/testdb` | Test-only helpers: throw-away `apptest_*` databases, temporary containers, attack lists, snapshots |

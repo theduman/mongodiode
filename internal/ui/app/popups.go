@@ -208,34 +208,6 @@ func (m *Model) openSchemaFor(conn, db, coll string) {
 	m.popup = &textPopup{title: "Schema — " + termtext.Line(db+"."+coll), lines: lines}
 }
 
-func (m *Model) openIndexes(b *Buffer) { m.openIndexesFor(b.Conn, b.DB, b.Coll) }
-
-func (m *Model) openIndexesFor(conn, db, coll string) {
-	if m.isView(conn, db, coll) {
-		m.setMsg(termtext.Line(coll)+" is a view: views have no indexes", false)
-		return
-	}
-	cm := m.meta[metaKey(conn, db, coll)]
-	if cm == nil {
-		m.setMsg("indexes are not loaded yet", true)
-		return
-	}
-	var lines []string
-	for _, ix := range cm.indexes {
-		var keys []string
-		for _, k := range ix.Keys {
-			keys = append(keys, termtext.Line(k.Field+": "+k.Dir))
-		}
-		u := ""
-		if ix.Unique {
-			u = style.Warn.Render(" unique ")
-		}
-		lines = append(lines, lipglossFg(style.Yellow).Render("⚡ "+termtext.Line(ix.Name))+"  "+style.Base.Render("{ "+strings.Join(keys, ", ")+" }")+" "+u)
-	}
-	lines = append(lines, "", style.Dim.Render("Filters and sorts that start with these fields can use an index."))
-	m.popup = &textPopup{title: "Indexes — " + termtext.Line(db+"."+coll), lines: lines}
-}
-
 func (m *Model) openValueInfo(b *Buffer) {
 	v, path, ok := m.currentValue(b)
 	if !ok {
@@ -267,7 +239,7 @@ func (m *Model) openValueInfo(b *Buffer) {
 func (m *Model) helpGroups() []keys.HelpGroup {
 	groups := m.keymap.Help(
 		[]keys.Section{{Key: "space", Title: "␣ Space (leader)"}, {Key: "g", Title: "g"}, {Key: "y", Title: "y — copy"}, {Key: "z", Title: "z — tree folds"}, {Key: "ctrl+w", Title: "ctrl-w — focus"}},
-		[]keys.Section{{Key: "", Title: "General"}, {Key: ctxJSON, Title: "JSON"}, {Key: ctxTable, Title: "Table"}, {Key: ctxTree, Title: "Tree"}, {Key: ctxSidebar, Title: "Sidebar"}},
+		[]keys.Section{{Key: "", Title: "General"}, {Key: ctxJSON, Title: "JSON"}, {Key: ctxTable, Title: "Table"}, {Key: ctxTree, Title: "Tree"}, {Key: ctxIndexes, Title: "Indexes"}, {Key: ctxSidebar, Title: "Sidebar"}},
 	)
 	groups = append(groups,
 		keys.HelpGroup{Title: "Commands", Rows: []keys.HelpRow{
@@ -280,7 +252,7 @@ func (m *Model) helpGroups() []keys.HelpGroup {
 			{Keys: ":limit N", Desc: "Documents per page"},
 			{Keys: ":count", Desc: "Exact count (with the filter)"},
 			{Keys: ":resample", Desc: "Read the sample documents for the schema again"},
-			{Keys: ":json :table :tree", Desc: "Switch the view"},
+			{Keys: ":json :table :tree :indexes", Desc: "Switch the view"},
 			{Keys: ":conn name", Desc: "Connect (without a name: connection list)"},
 			{Keys: ":noh", Desc: "Clear the search highlight"},
 			{Keys: ":h", Desc: "This help"},
@@ -300,7 +272,7 @@ func (m *Model) helpGroups() []keys.HelpGroup {
 			{Keys: "click header", Desc: "Sort by the field"},
 			{Keys: "wheel", Desc: "Scroll"},
 			{Keys: "shift+wheel", Desc: "Scroll sideways"},
-			{Keys: "click a view name", Desc: "Switch the view (JSON / Table / Tree)"},
+			{Keys: "click a view name", Desc: "Switch the view (JSON / Table / Tree / Indexes)"},
 			{Keys: "click ◀ ▶", Desc: "Previous / next page"},
 			{Keys: "click a bar field", Desc: "Edit Query / Projection / Sort / Skip / Limit"},
 			{Keys: "click ✕", Desc: "Clear that field"},

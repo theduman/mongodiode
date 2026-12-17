@@ -3,11 +3,14 @@ package readonly
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/theduman/mongodiode/internal/config"
 	"github.com/theduman/mongodiode/internal/testdb"
@@ -54,6 +57,37 @@ func TestStandaloneNoAuth(t *testing.T) {
 	ix, err := cl.ListIndexes(ctx, env.DB, "orders")
 	if err != nil || len(ix) != 2 || ix[1].Keys[0].Field != "status" {
 		t.Errorf("indexes: %+v %v", ix, err)
+	}
+	// every option of an index comes through, also those the driver's
+	// IndexSpecification leaves out
+	if _, err := env.Client.Database(env.DB).Collection("ixopts").Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "createdAt", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(2592000)},
+		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true).
+			SetPartialFilterExpression(bson.D{{Key: "active", Value: true}}).SetCollation(&options.Collation{Locale: "tr"})},
+		{Keys: bson.D{{Key: "a", Value: -1}}, Options: options.Index().SetSparse(true).SetHidden(true)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ix, err = cl.ListIndexes(ctx, env.DB, "ixopts")
+	if err != nil || len(ix) != 4 {
+		t.Fatalf("indexes with options: %+v %v", ix, err)
+	}
+	if ix[0].TTL != nil || ix[0].Unique || len(ix[0].Options) != 0 {
+		t.Errorf("_id_: %+v", ix[0])
+	}
+	if ix[1].TTL == nil || *ix[1].TTL != 2592000 {
+		t.Errorf("TTL index: %+v", ix[1])
+	}
+	opts := func(i int) string {
+		var ks []string
+		for _, o := range ix[i].Options {
+			ks = append(ks, o.Key())
+		}
+		slices.Sort(ks)
+		return strings.Join(ks, " ")
+	}
+	if !ix[2].Unique || opts(2) != "collation partialFilterExpression" || opts(3) != "hidden sparse" {
+		t.Errorf("options: unique=%v %q %q", ix[2].Unique, opts(2), opts(3))
 	}
 	sample, err := cl.Sample(ctx, env.DB, "orders", 200)
 	if err != nil || len(sample) != 200 {

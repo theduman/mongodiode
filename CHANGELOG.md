@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- Indexes view next to JSON / Table / Tree (`tab`, `gi`, `:indexes` or a click): every index with its keys, unique or not, when a TTL index deletes documents (`30 days after createdAt`), and every other option the server lists: sparse, partial filter, collation, hidden, text weights …. It replaces the `gi` popup, which only showed keys and unique. The sidebar marks TTL indexes, and `⏎` on an index there shows the same details.
+- Fixed: when the indexes could not be read (e.g. no privilege), the index list was just empty. The error is now shown.
 - Editing a connection: when the hosts or the user in the URI change and the password field is left empty, the saved password is no longer sent to the new target, neither by "test connection" nor after saving (it is removed). The form says so; type the password again, or leave it empty for none.
 - The title bar tells a checked certificate from an unchecked one: `TLS ✓` normally (also with `tlsAllowInvalidHostnames`, which still checks the chain), a yellow `TLS (unverified)` for a remote server with `tlsInsecure=true`. Before, both showed the same green `TLS`.
 - MCP: `find` cuts strings longer than 2000 characters (binary data over 2000 bytes) with a note of their full size, like sqldiode, and stops reading once the documents add up to about 4 MB. Before, values were returned whole and up to 101 documents (each up to 16 MB) were read into memory before the 100K-character cap applied; the first document was always shown in full.

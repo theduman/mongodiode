@@ -127,6 +127,9 @@ func (m *Model) connNodes(out []node, conn string) []node {
 				if ix.Unique {
 					tag = "unique"
 				}
+				if ix.TTL != nil {
+					tag = strings.TrimSpace(tag + " TTL")
+				}
 				out = append(out, node{kind: nodeIndex, depth: 3, conn: conn, db: db, coll: c.name, label: lbl, tag: tag})
 			}
 			out = append(out, node{kind: nodeSchema, depth: 3, conn: conn, db: db, coll: c.name,

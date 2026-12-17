@@ -316,7 +316,7 @@ func TestFilterAgainstRealServer(t *testing.T) {
 }
 
 // A view opens without an estimate (that would run its pipeline) and its
-// index popup says it has none instead of failing.
+// Indexes view says it has none instead of failing.
 func TestOpenView(t *testing.T) {
 	h, env := realHarness(t)
 	seedPaging(t, env, 120)
@@ -331,8 +331,8 @@ func TestOpenView(t *testing.T) {
 		t.Fatalf("view page: err=%v docs=%d total=%d", b.Err, len(b.Docs), b.Total)
 	}
 	h.keys("g", "i")
-	if !strings.Contains(h.m.msg, "views have no indexes") {
-		t.Errorf("index popup on a view: %q", h.m.msg)
+	if s := h.screen(); !strings.Contains(s, "views have no indexes") {
+		t.Errorf("Indexes view on a view:\n%s", s)
 	}
 }
 

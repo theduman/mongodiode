@@ -6,6 +6,7 @@ const (
 	ctxTable   = "table"
 	ctxTree    = "tree"
 	ctxJSON    = "json"
+	ctxIndexes = "indexes"
 	ctxSidebar = "sidebar"
 )
 
@@ -13,9 +14,14 @@ func defaultKeymap() *keys.Map {
 	b := keys.B
 	var bs []keys.Binding
 	add := func(x ...keys.Binding) { bs = append(bs, x...) }
-	// every main-area context
+	// every view that shows documents
 	main := func(seq, action, desc string) {
 		add(b(seq, action, desc, ctxTable), b(seq, action, desc, ctxTree), b(seq, action, desc, ctxJSON))
+	}
+	// those and the Indexes view
+	views := func(seq, action, desc string) {
+		main(seq, action, desc)
+		add(b(seq, action, desc, ctxIndexes))
 	}
 
 	// global
@@ -47,17 +53,17 @@ func defaultKeymap() *keys.Map {
 		b("esc", "esc", "Cancel running query / clear search", ""),
 	)
 
-	// shared by Table / Tree / JSON
-	main("tab", "view.next", "View: JSON → Table → Tree")
-	main("shift+tab", "view.prev", "Previous view")
+	// shared by the views
+	views("tab", "view.next", "View: JSON → Table → Tree → Indexes")
+	views("shift+tab", "view.prev", "Previous view")
 	main("ctrl+f", "page.next", "Next page")
 	main("ctrl+b", "page.prev", "Previous page")
 	main("g <", "page.first", "First page")
 	main("g >", "page.last", "Last page")
-	main("g s", "schema", "Schema panel")
-	main("g i", "indexes", "Index list")
+	views("g s", "schema", "Schema panel")
+	views("g i", "indexes", "Indexes view")
 	main("y y", "yank.doc", "Copy document (shell format)")
-	main("r", "refresh", "Refresh")
+	views("r", "refresh", "Refresh")
 	main("g C", "count.exact", "Exact count (with filter)")
 
 	// table
@@ -117,6 +123,17 @@ func defaultKeymap() *keys.Map {
 		b("/", "search", "Search page", ctxJSON),
 		b("n", "search.next", "Next match", ctxJSON),
 		b("N", "search.prev", "Previous match", ctxJSON),
+	)
+
+	// indexes
+	add(
+		b("j", "index.down", "Down", ctxIndexes), b("k", "index.up", "Up", ctxIndexes),
+		b("down", "index.down", "Down", ctxIndexes), b("up", "index.up", "Up", ctxIndexes),
+		b("ctrl+d", "index.halfdown", "Half screen down", ctxIndexes), b("ctrl+u", "index.halfup", "Half screen up", ctxIndexes),
+		b("g g", "index.top", "Top", ctxIndexes), b("G", "index.bottom", "Bottom", ctxIndexes),
+		b("/", "search", "Search", ctxIndexes),
+		b("n", "search.next", "Next match", ctxIndexes),
+		b("N", "search.prev", "Previous match", ctxIndexes),
 	)
 
 	// sidebar

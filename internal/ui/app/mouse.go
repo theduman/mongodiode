@@ -150,6 +150,8 @@ func (m *Model) click(mm tea.Mouse) tea.Cmd {
 				b.View = viewTree
 			case "json":
 				b.View = viewJSON
+			case "indexes":
+				b.View = viewIndexes
 			case "prev":
 				return m.page(b, movePrev)
 			case "next":
@@ -183,6 +185,8 @@ func (m *Model) click(mm tea.Mouse) tea.Cmd {
 		if lines, _ := b.jsonPage(); row >= 0 && b.jsonView+row < len(lines) {
 			b.setJSONCursor(b.jsonView + row)
 		}
+		return nil
+	case viewIndexes:
 		return nil
 	}
 	p := m.gridParams(b)
@@ -289,6 +293,9 @@ func (m *Model) wheel(mm tea.Mouse) tea.Cmd {
 		default:
 			m.jsonAction(b, "json.down", d)
 		}
+		return nil
+	case viewIndexes:
+		m.indexAction(b, "index.down", d)
 		return nil
 	}
 	if horizontal {

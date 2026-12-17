@@ -22,9 +22,11 @@ const (
 	viewJSON viewMode = iota
 	viewTable
 	viewTree
+	viewIndexes
+	viewCount // number of views
 )
 
-func (v viewMode) String() string { return [...]string{"JSON", "Table", "Tree"}[v] }
+func (v viewMode) String() string { return [...]string{"JSON", "Table", "Tree", "Indexes"}[v] }
 
 const DefaultLimit = 50
 
@@ -91,6 +93,10 @@ type Buffer struct {
 	jsonRefs   []bsonfmt.LineRef // the field on each line
 	jsonStarts []int
 	jsonHit    int // 1 + line of the current search match; 0 = none
+
+	// indexes view
+	ixTop int // first visible line
+	ixHit int // 1 + line of the current search match; 0 = none
 
 	Loading   bool
 	Err       error

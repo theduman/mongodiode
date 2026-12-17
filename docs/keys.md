@@ -30,7 +30,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `g<` | First page |
 | `g>` | Last page |
 | `gs` | Schema panel |
-| `gi` | Index list |
+| `gi` | Indexes view |
 | `gC` | Exact count (with filter) |
 | `gg` | First document of page / Top |
 | `gf` | Follow ObjectId |
@@ -73,19 +73,24 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `q` | Close buffer / quit |
 | `<esc>` | Cancel running query / clear search |
 
+## JSON · Table · Tree · Indexes
+
+| Keys | Action |
+|------|--------|
+| `<tab>` | View: JSON → Table → Tree → Indexes |
+| `<shift+tab>` | Previous view |
+| `r` | Refresh |
+| `/` | Search page |
+| `n` | Next match |
+| `N` | Previous match |
+
 ## JSON · Table · Tree
 
 | Keys | Action |
 |------|--------|
-| `<tab>` | View: JSON → Table → Tree |
-| `<shift+tab>` | Previous view |
 | `<ctrl+f>` | Next page |
 | `<ctrl+b>` | Previous page |
-| `r` | Refresh |
 | `=` | Add to Query: field = this value |
-| `/` | Search page |
-| `n` | Next match |
-| `N` | Previous match |
 
 ## JSON
 
@@ -141,6 +146,16 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `<ctrl+d>` | Half screen down |
 | `<ctrl+u>` | Half screen up |
 
+## Indexes
+
+| Keys | Action |
+|------|--------|
+| `j ↓` | Down |
+| `k ↑` | Up |
+| `<ctrl+d>` | Half screen down |
+| `<ctrl+u>` | Half screen up |
+| `G` | Bottom |
+
 ## Sidebar
 
 | Keys | Action |
@@ -170,7 +185,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `:limit N` | Documents per page |
 | `:count` | Exact count (with the filter) |
 | `:resample` | Read the sample documents for the schema again |
-| `:json :table :tree` | Switch the view |
+| `:json :table :tree :indexes` | Switch the view |
 | `:conn name` | Connect (without a name: connection list) |
 | `:noh` | Clear the search highlight |
 | `:h` | This help |
@@ -196,7 +211,7 @@ The same list opens in mongodiode with `?`. `␣` is the space bar, the leader k
 | `click header` | Sort by the field |
 | `wheel` | Scroll |
 | `shift+wheel` | Scroll sideways |
-| `click a view name` | Switch the view (JSON / Table / Tree) |
+| `click a view name` | Switch the view (JSON / Table / Tree / Indexes) |
 | `click ◀ ▶` | Previous / next page |
 | `click a bar field` | Edit Query / Projection / Sort / Skip / Limit |
 | `click ✕` | Clear that field |

@@ -58,9 +58,11 @@ type IndexKey struct {
 }
 
 type IndexInfo struct {
-	Name   string
-	Keys   []IndexKey
-	Unique bool
+	Name    string
+	Keys    []IndexKey
+	Unique  bool
+	TTL     *int64            // expireAfterSeconds; nil = not a TTL index
+	Options []bson.RawElement // every other option, as the server lists it
 }
 
 // FindQuery is everything a page read needs.
@@ -296,20 +298,51 @@ func (cl *Client) ListCollections(ctx context.Context, db string) ([]CollInfo, e
 }
 
 func (cl *Client) ListIndexes(ctx context.Context, db, coll string) ([]IndexInfo, error) {
-	specs, err := cl.c.Database(db).Collection(coll).Indexes().ListSpecifications(ctx)
+	// List, not ListSpecifications: that one drops the partial filter,
+	// collation and other options
+	cur, err := cl.c.Database(db).Collection(coll).Indexes().List(ctx)
 	if err != nil {
 		return nil, friendly(err)
 	}
+	defer cur.Close(ctx)
 	var out []IndexInfo
-	for _, s := range specs {
-		ix := IndexInfo{Name: s.Name, Unique: s.Unique != nil && *s.Unique}
-		elems, _ := s.KeysDocument.Elements()
-		for _, e := range elems {
-			ix.Keys = append(ix.Keys, IndexKey{Field: e.Key(), Dir: rawString(e.Value())})
-		}
-		out = append(out, ix)
+	for cur.Next(ctx) {
+		out = append(out, indexInfo(slices.Clone(cur.Current)))
+	}
+	if err := cur.Err(); err != nil {
+		return nil, friendly(err)
 	}
 	return out, nil
+}
+
+func indexInfo(spec bson.Raw) IndexInfo {
+	var ix IndexInfo
+	elems, _ := spec.Elements()
+	for _, e := range elems {
+		v := e.Value()
+		switch e.Key() {
+		case "name":
+			ix.Name, _ = v.StringValueOK()
+		case "key":
+			doc, _ := v.DocumentOK()
+			keys, _ := doc.Elements()
+			for _, k := range keys {
+				ix.Keys = append(ix.Keys, IndexKey{Field: k.Key(), Dir: rawString(k.Value())})
+			}
+		case "unique":
+			n, _ := v.AsInt64OK() // old servers stored unique: 1
+			b, _ := v.BooleanOK()
+			ix.Unique = b || n != 0
+		case "expireAfterSeconds":
+			if n, ok := v.AsInt64OK(); ok {
+				ix.TTL = &n
+			}
+		case "v", "ns": // index format version, namespace
+		default:
+			ix.Options = append(ix.Options, e)
+		}
+	}
+	return ix
 }
 
 func rawString(v bson.RawValue) string {

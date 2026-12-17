@@ -24,6 +24,8 @@ func (m *Model) keyContext() string {
 			return ctxTree
 		case viewJSON:
 			return ctxJSON
+		case viewIndexes:
+			return ctxIndexes
 		}
 	}
 	return ctxTable
@@ -156,10 +158,10 @@ func (m *Model) do(action string, count int) tea.Cmd {
 	case "sort.clear":
 		return m.clearField(b, fSort)
 	case "view.next":
-		b.View = (b.View + 1) % 3
+		b.View = (b.View + 1) % viewCount
 		m.syncView(b)
 	case "view.prev":
-		b.View = (b.View + 2) % 3
+		b.View = (b.View + viewCount - 1) % viewCount
 		m.syncView(b)
 	case "page.next":
 		return m.page(b, moveNext)
@@ -172,7 +174,7 @@ func (m *Model) do(action string, count int) tea.Cmd {
 	case "schema":
 		m.openSchema(b)
 	case "indexes":
-		m.openIndexes(b)
+		b.View = viewIndexes
 	case "yank.doc":
 		if doc, ok := b.curDoc(); ok {
 			s, err := bsonfmt.DocShell(doc)
@@ -258,6 +260,8 @@ func (m *Model) do(action string, count int) tea.Cmd {
 	case "json.down", "json.up", "json.halfdown", "json.halfup", "json.top", "json.bottom",
 		"json.right", "json.left", "json.home":
 		m.jsonAction(b, action, n)
+	case "index.down", "index.up", "index.halfdown", "index.halfup", "index.top", "index.bottom":
+		m.indexAction(b, action, n)
 	case "doc.next":
 		if b.CurRow < len(b.Docs)-1 {
 			b.CurRow++
@@ -599,9 +603,9 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		return m.connect(arg)
 	case "count":
 		return m.do("count.exact", 0)
-	case "table", "tree", "json":
+	case "table", "tree", "json", "indexes":
 		if b != nil {
-			b.View = map[string]viewMode{"table": viewTable, "tree": viewTree, "json": viewJSON}[fields[0]]
+			b.View = map[string]viewMode{"table": viewTable, "tree": viewTree, "json": viewJSON, "indexes": viewIndexes}[fields[0]]
 			m.syncView(b)
 		}
 	case "noh", "nohlsearch":

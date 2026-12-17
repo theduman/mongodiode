@@ -62,6 +62,8 @@ type collMeta struct {
 	schema  schema.Schema
 	indexes []readonly.IndexInfo
 	err     error
+
+	indexErr error
 }
 
 type Model struct {
@@ -368,9 +370,7 @@ func (m *Model) loadMeta(conn, db, coll string, force bool) tea.Cmd {
 			cm.schema = schema.Infer(docs)
 		}
 		if !view { // a view has no indexes (the server refuses to list them)
-			if ix, err := src.Indexes(ctx, db, coll); err == nil {
-				cm.indexes = ix
-			}
+			cm.indexes, cm.indexErr = src.Indexes(ctx, db, coll)
 		}
 		return metaMsg{conn: conn, db: db, coll: coll, src: src, meta: cm}
 	}

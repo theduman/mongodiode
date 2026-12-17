@@ -344,6 +344,10 @@ func TestViewsAndTree(t *testing.T) {
 		t.Errorf("zR should expand docs and nested containers: %v", b.expanded)
 	}
 	h.keys("tab")
+	if b.View != viewIndexes {
+		t.Errorf("tab → Indexes view")
+	}
+	h.keys("tab")
 	if b.View != viewJSON || !strings.Contains(h.screen(), `"status"`) {
 		t.Errorf("tab → JSON view")
 	}

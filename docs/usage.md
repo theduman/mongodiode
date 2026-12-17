@@ -16,7 +16,7 @@ Press `?` at any time for every key; the same list is on the [Keys](keys.md) pag
 | Tabs | One tab (buffer) per opened collection; a spinner (`⠹`) while a query runs |
 | Sidebar | Every open connection as a tree: databases → collections (with estimated documents) → indexes and the inferred schema |
 | Query bar | Query, Projection, Sort, Skip and Limit of the current tab |
-| View switcher | **JSON**, **Table** or **Tree**, and the page buttons ◀ ▶ |
+| View switcher | **JSON**, **Table**, **Tree** or **Indexes**, and the page buttons ◀ ▶ |
 | Status bar | Mode, tab, view, document range, query time, search term with `[current/total]` |
 
 The mode in the bottom-left corner tells where your keys go: **NORMAL** (keys are commands), **COMMAND** (`:` line), **SEARCH** (`/`), **QUERY** / **PROJECTION** / **SORT** … (typing in the query bar), **POPUP** (a list or help is open). `esc` always returns to NORMAL.
@@ -28,13 +28,14 @@ The mode in the bottom-left corner tells where your keys go: **NORMAL** (keys ar
 - `:e orders` opens a collection by name.
 - Move between tabs with `H` / `L`, `gt` / `gT`, or the list `␣b` (`␣b3` goes straight to buffer 3); close one with `␣x` or `q`.
 
-## Three views
+## Views
 
-`tab` / `shift-tab` cycle the views of the current tab (or `:json`, `:table`, `:tree`):
+`tab` / `shift-tab` cycle the views of the current tab (or `:json`, `:table`, `:tree`, `:indexes`):
 
 - **JSON** (default): documents in mongo shell format, one after another, with full `ObjectId`s and dates. A line cursor moves with `j` / `k`; on a field's line `=` adds it to the query, `yc` copies its value and `gf` follows an `ObjectId`. `J` / `K` jump between documents, `h` / `l` scroll sideways.
 - **Table**: one row per document, one column per field (nested fields as `a.b`). `⏎` opens the document in the tree.
 - **Tree**: each document as a foldable tree. `l` / `h` open and close, `zR` / `zM` open or close everything.
+- **Indexes** (also `gi`): every index of the collection, read-only: its keys, whether it is unique, when a TTL index deletes documents, and any other option the server lists (sparse, partial filter, collation, hidden, text weights …). `r` reads them again.
 
 ## Querying
 
@@ -60,12 +61,12 @@ Documents load a page at a time (`:limit N` changes the page size). `ctrl-f` / `
 | `K` | Full value and its BSON type |
 | `gf` | Follow the `ObjectId` under the cursor (e.g. `userId` → `users`), in a new tab |
 | `gs` | Schema panel: fields, types and how often they appear in the sample |
-| `gi` | Index list |
+| `gi` | Indexes view: keys, unique, TTL, partial filter … |
 | `yy` / `yc` | Copy the document (shell format) / the value |
 
 ## Search
 
-`/` searches the loaded page in every view: table cells, JSON lines, tree fields (a match inside a folded node opens it). Matches light up while you type; `n` / `N` jump to the next / previous one, and the status bar shows `/term [3/12]`. `esc` or `:noh` clears it.
+`/` searches the loaded page in every view: table cells, JSON lines, tree fields (a match inside a folded node opens it), index details. Matches light up while you type; `n` / `N` jump to the next / previous one, and the status bar shows `/term [3/12]`. `esc` or `:noh` clears it.
 
 ## Long queries
 
@@ -73,4 +74,4 @@ A query runs until the server finishes it. `esc` (or `ctrl-c`) cancels it, and t
 
 ## Mouse
 
-Click to select, double-click to open a document in the tree, click a header to sort, click JSON / Table / Tree to switch the view, ◀ ▶ to page, click a query bar field to edit it and ✕ to clear it, scroll with the wheel (`shift` for sideways), middle-click a tab to close it, drag the sidebar edge to resize it. Hold `Option` (macOS) or `Shift` to select text with the terminal.
+Click to select, double-click to open a document in the tree, click a header to sort, click JSON / Table / Tree / Indexes to switch the view, ◀ ▶ to page, click a query bar field to edit it and ✕ to clear it, scroll with the wheel (`shift` for sideways), middle-click a tab to close it, drag the sidebar edge to resize it. Hold `Option` (macOS) or `Shift` to select text with the terminal.

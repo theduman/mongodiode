@@ -91,12 +91,13 @@ func TestReadonlyCallsAreAllowListed(t *testing.T) {
 		"AddCert": true, "Verify": true, "AllowInvalidHostnames": true, "AllowInvalidCertificates": true,
 		// reads
 		"Database": true, "Collection": true, "Indexes": true, "ListDatabases": true,
-		"ListCollectionSpecifications": true, "ListSpecifications": true, "Find": true,
+		"ListCollectionSpecifications": true, "List": true, // indexes
+		"Find":           true,
 		"CountDocuments": true, "EstimatedDocumentCount": true, "SetLimit": true, "SetProjection": true,
 		"SetSkip": true, "SetSort": true, "SetAllowDiskUse": true, "Next": true, "Err": true,
 		"RunCommand": true, // only via adminCommand's allow-list (TestReadOnlyArchitecture)
 		// BSON accessors
-		"Array": true, "ArrayOK": true, "BooleanOK": true, "Document": true, "DocumentOK": true, "Double": true,
+		"Array": true, "ArrayOK": true, "AsInt64OK": true, "BooleanOK": true, "Document": true, "DocumentOK": true, "Double": true,
 		"Elements": true, "Int32": true, "Int64": true, "Key": true, "Lookup": true, "Raw": true, "String": true,
 		"StringValue": true, "StringValueOK": true, "Value": true, "Values": true,
 		// own helpers

@@ -236,7 +236,7 @@ func (m *Model) renderTabs() (string, []tabItem) {
 
 type switcherItem struct {
 	x0, x1 int
-	what   string // "table", "tree", "json", "prev", "next"
+	what   string // "table", "tree", "json", "indexes", "prev", "next"
 }
 
 func (m *Model) switcherLayout(b *Buffer, w int) ([]switcherItem, string) {
@@ -244,7 +244,7 @@ func (m *Model) switcherLayout(b *Buffer, w int) ([]switcherItem, string) {
 	var sb strings.Builder
 	x := 1
 	sb.WriteString(" ")
-	for i, name := range []string{"JSON", "Table", "Tree"} {
+	for i, name := range []string{"JSON", "Table", "Tree", "Indexes"} {
 		label := " " + name + " "
 		if viewMode(i) == b.View {
 			sb.WriteString(style.TabOn.Render(label))
@@ -256,6 +256,9 @@ func (m *Model) switcherLayout(b *Buffer, w int) ([]switcherItem, string) {
 		sb.WriteString(" ")
 	}
 	left := sb.String()
+	if b.View == viewIndexes { // no pages
+		return items, padTo(left, w)
+	}
 	rng := b.rangeText()
 	if b.View == viewJSON {
 		rng = "" // the JSON view shows it on its own first line
@@ -304,6 +307,9 @@ func (m *Model) renderMain() []string {
 	_, sw := m.switcherLayout(b, r.w)
 	lines := append(m.renderBar(b, r.w), sw)
 	ch := m.contentHeight()
+	if b.View == viewIndexes { // does not depend on the documents
+		return append(lines, m.renderIndexes(b, ch)...)
+	}
 	switch {
 	case b.Err != nil && len(b.Docs) == 0:
 		return append(lines, "", style.ErrorText.Render(" "+b.Err.Error()))
