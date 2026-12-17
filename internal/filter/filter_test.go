@@ -201,6 +201,13 @@ func TestAfterID(t *testing.T) {
 	if got != want {
 		t.Errorf("ObjectId up:\n got %s\nwant %s", got, want)
 	}
+	// and back: no "array", which no _id is, but which makes the server read
+	// the whole _id index instead of one page
+	got = ext(t, AfterID(rv(t, id), false))
+	want = `{"$or":[{"_id":{"$lt":` + oid + `}},{"_id":{"$type":["minKey","undefined","null","int","long","double","decimal","string","symbol","object","binData"]}}]}`
+	if got != want {
+		t.Errorf("ObjectId down:\n got %s\nwant %s", got, want)
+	}
 	// a number going down: smaller numbers, or null / undefined / minKey;
 	// strings (and every other type) sort after numbers
 	got = ext(t, AfterID(rv(t, int32(5)), false))

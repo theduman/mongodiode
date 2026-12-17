@@ -572,7 +572,8 @@ func And(a, b bson.D) bson.D {
 
 // typeOrder is MongoDB's order of BSON types when sorting, with the
 // $type alias of each; types with the same rank compare by value (all
-// numbers, string and symbol).
+// numbers, string and symbol). Array (rank 6) is left out: an _id is never
+// one, and $type: "array" makes the server read the whole _id index.
 var typeOrder = []struct {
 	t     bson.Type
 	alias string
@@ -581,7 +582,7 @@ var typeOrder = []struct {
 	{bson.TypeMinKey, "minKey", 0}, {bson.TypeUndefined, "undefined", 1}, {bson.TypeNull, "null", 2},
 	{bson.TypeInt32, "int", 3}, {bson.TypeInt64, "long", 3}, {bson.TypeDouble, "double", 3}, {bson.TypeDecimal128, "decimal", 3},
 	{bson.TypeString, "string", 4}, {bson.TypeSymbol, "symbol", 4},
-	{bson.TypeEmbeddedDocument, "object", 5}, {bson.TypeArray, "array", 6}, {bson.TypeBinary, "binData", 7},
+	{bson.TypeEmbeddedDocument, "object", 5}, {bson.TypeBinary, "binData", 7},
 	{bson.TypeObjectID, "objectId", 8}, {bson.TypeBoolean, "bool", 9}, {bson.TypeDateTime, "date", 10},
 	{bson.TypeTimestamp, "timestamp", 11}, {bson.TypeRegex, "regex", 12}, {bson.TypeDBPointer, "dbPointer", 13},
 	{bson.TypeJavaScript, "javascript", 14}, {bson.TypeCodeWithScope, "javascriptWithScope", 15}, {bson.TypeMaxKey, "maxKey", 16},
