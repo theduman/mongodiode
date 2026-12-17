@@ -13,7 +13,7 @@ Press `?` at any time for every key; the same list is on the [Keys](keys.md) pag
 | Area | What it shows |
 |------|---------------|
 | Title bar | Active connection and database, topology, TLS / RW badges, MongoDB version |
-| Tabs | One tab (buffer) per opened collection; a spinner (`⠹`) while a query runs |
+| Tabs | One tab (buffer) per opened collection, above the main area; a spinner (`⠹`) while a query runs |
 | Sidebar | Every open connection as a tree: databases → collections (with estimated documents) → indexes and the inferred schema |
 | Query bar | Query, Projection, Sort, Skip and Limit of the current tab |
 | View switcher | **JSON**, **Table**, **Tree** or **Indexes**, and the page buttons ◀ ▶ |
@@ -74,4 +74,4 @@ A query runs until the server finishes it. `esc` (or `ctrl-c`) cancels it, and t
 
 ## Mouse
 
-Click to select, double-click to open a document in the tree, click a header to sort, click JSON / Table / Tree / Indexes to switch the view, ◀ ▶ to page, click a query bar field to edit it and ✕ to clear it, scroll with the wheel (`shift` for sideways), middle-click a tab to close it, drag the sidebar edge to resize it. Hold `Option` (macOS) or `Shift` to select text with the terminal.
+Click to select, double-click to open a document in the tree, click a header to sort, click JSON / Table / Tree / Indexes to switch the view, ◀ ▶ to page, click a query bar field to edit it and ✕ to clear it, scroll with the wheel (`shift` for sideways), scroll the tabs with the wheel or two fingers on the trackpad while the pointer is on them, middle-click a tab to close it, drag the sidebar edge to resize it. Hold `Option` (macOS) or `Shift` to select text with the terminal.

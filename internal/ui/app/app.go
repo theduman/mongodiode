@@ -90,6 +90,9 @@ type Model struct {
 	expanded    map[string]bool
 	dragging    bool
 
+	tabLeft int // columns of the tab strip scrolled off the left
+	tabSpot tabSpot
+
 	buffers []*Buffer
 	cur     int
 	nextID  int

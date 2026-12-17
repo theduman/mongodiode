@@ -519,7 +519,7 @@ func TestMouseSwitcherAndTabs(t *testing.T) {
 	h := newHarness(t)
 	h.run(h.m.openColl("fake", "shop", "orders", false, ""))
 	h.run(h.m.openColl("fake", "shop", "users", false, ""))
-	h.click(2, tabsY)
+	h.click(h.m.mainRect().x+2, tabsY)
 	b := h.m.curBuf()
 	if b.Coll != "orders" {
 		t.Fatalf("tab click")

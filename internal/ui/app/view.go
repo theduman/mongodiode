@@ -83,7 +83,15 @@ func (m *Model) render() string {
 
 func (m *Model) compose() string {
 	lines := []string{m.renderTitle()}
-	tabs, _ := m.renderTabs()
+	border := style.Dim.Render("│")
+	if m.focusSide {
+		border = style.AccentS.Render("│")
+	}
+	mw := m.mainRect().w
+	tabs := m.renderTabs()
+	if m.sideVisible {
+		tabs = strings.Repeat(" ", m.sideW-1) + border + tabs
+	}
 	lines = append(lines, tabs)
 	bh := m.bodyHeight()
 	main := m.renderMain()
@@ -91,11 +99,6 @@ func (m *Model) compose() string {
 	if m.sideVisible {
 		side = m.renderSidebar(m.sideW-1, bh)
 	}
-	border := style.Dim.Render("│")
-	if m.focusSide {
-		border = style.AccentS.Render("│")
-	}
-	mw := m.mainRect().w
 	for i := 0; i < bh; i++ {
 		l := ""
 		if m.sideVisible {
@@ -178,58 +181,73 @@ func (m *Model) tabLabel(i int) string {
 	return fmt.Sprintf(" %d %s ", i+1, b.Title())
 }
 
-func (m *Model) tabLayout() []tabItem {
-	plus := " + "
-	avail := m.width - ansi.StringWidth(plus) - 1
-	widths := make([]int, len(m.buffers))
-	for i := range m.buffers {
-		widths[i] = ansi.StringWidth(m.tabLabel(i))
-	}
-	start := 0
-	for {
-		total := 0
-		for i := start; i <= m.cur && i < len(widths); i++ {
-			total += widths[i] + 1
-		}
-		if total <= avail || start >= m.cur {
-			break
-		}
-		start++
-	}
-	var items []tabItem
-	x := 0
-	for i := start; i < len(m.buffers); i++ {
-		if x+widths[i] > avail {
-			break
-		}
-		items = append(items, tabItem{x, x + widths[i], i})
-		x += widths[i] + 1
-	}
-	return append(items, tabItem{x, x + ansi.StringWidth(plus), -1})
+const (
+	noTabs  = "  no buffers — ␣␣ opens a collection  "
+	tabPlus = " + "
+)
+
+// tabSpot is where the current tab was when it was last scrolled into view.
+type tabSpot struct {
+	buf           *Buffer
+	x0, x1, avail int
 }
 
-func (m *Model) renderTabs() (string, []tabItem) {
+// tabLayout returns the visible part of each tab. The tabs are one strip over
+// the main area, scrolled by tabLeft; [+] follows the last tab and stays at the
+// right edge when the strip is longer than the screen.
+func (m *Model) tabLayout() []tabItem {
+	r := m.mainRect()
+	avail := r.w - ansi.StringWidth(tabPlus) - 1
+	strip := make([]tabItem, len(m.buffers))
+	end := 0
+	for i := range m.buffers {
+		w := ansi.StringWidth(m.tabLabel(i))
+		strip[i] = tabItem{end, end + w, i}
+		end += w + 1
+	}
+	if b := m.curBuf(); b != nil {
+		// Only when the current tab changed or moved, so that the wheel can
+		// scroll away from it.
+		c := strip[m.cur]
+		if spot := (tabSpot{b, c.x0, c.x1, avail}); spot != m.tabSpot {
+			m.tabSpot = spot
+			m.tabLeft = min(max(m.tabLeft, c.x1-avail), c.x0)
+		}
+	} else {
+		end = ansi.StringWidth(noTabs)
+	}
+	m.tabLeft = max(min(m.tabLeft, end-1-avail), 0)
+
+	var items []tabItem
+	for _, it := range strip {
+		x0, x1 := max(it.x0-m.tabLeft, 0), min(it.x1-m.tabLeft, avail)
+		if x0 < x1 {
+			items = append(items, tabItem{r.x + x0, r.x + x1, it.idx})
+		}
+	}
+	x := r.x + min(end-m.tabLeft, avail+1)
+	return append(items, tabItem{x, x + ansi.StringWidth(tabPlus), -1})
+}
+
+// renderTabs draws the tab line of the main area (without the sidebar's part).
+func (m *Model) renderTabs() string {
 	items := m.tabLayout()
+	r := m.mainRect()
 	var b strings.Builder
-	x := 0
-	for _, it := range items {
-		if it.x0 > x {
-			b.WriteString(strings.Repeat(" ", it.x0-x))
+	for i := range m.buffers {
+		st := style.TabOff
+		if i == m.cur {
+			st = style.TabOn
 		}
-		switch {
-		case it.idx < 0:
-			b.WriteString(style.Button.Render(" + "))
-		case it.idx == m.cur:
-			b.WriteString(style.TabOn.Render(m.tabLabel(it.idx)))
-		default:
-			b.WriteString(style.TabOff.Render(m.tabLabel(it.idx)))
-		}
-		x = it.x1
+		b.WriteString(st.Render(m.tabLabel(i)) + " ")
 	}
 	if len(m.buffers) == 0 {
-		return padTo(style.Dim.Render("  no buffers — ␣␣ opens a collection")+"  "+b.String(), m.width), items
+		b.WriteString(style.Dim.Render(noTabs))
 	}
-	return padTo(b.String(), m.width), items
+	w := items[len(items)-1].x0 - r.x // up to [+]
+	// The column before [+] stays empty.
+	tabs := padTo(ansi.Cut(b.String(), m.tabLeft, m.tabLeft+w-1), w)
+	return padTo(tabs+style.Button.Render(tabPlus), r.w)
 }
 
 // ---------------------------------------------------------------- header lines

@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 - Indexes view next to JSON / Table / Tree (`tab`, `gi`, `:indexes` or a click): every index with its keys, unique or not, when a TTL index deletes documents (`30 days after createdAt`), and every other option the server lists: sparse, partial filter, collation, hidden, text weights …. It replaces the `gi` popup, which only showed keys and unique. The sidebar marks TTL indexes, and `⏎` on an index there shows the same details.
 - Fixed: when the indexes could not be read (e.g. no privilege), the index list was just empty. The error is now shown.
+- The tabs start above the main area instead of at the far left over the sidebar. When they do not fit, scroll them sideways with two fingers on the trackpad or with the mouse wheel while the pointer is on them; switching to a tab scrolls it into view. `+` stays visible at the right.
+- Fixed: with no tab open, clicking `+` did nothing.
 - Fixed: going back a page (◀, `ctrl+b`) was much slower than going forward on large collections: the server read every document from the end of the collection back to the page. It now reads only the page.
 
 ## [1.1.0] - 2026-12-11
