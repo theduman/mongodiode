@@ -903,10 +903,9 @@ func TestHelpTextFitsNarrowScreen(t *testing.T) {
 	h := newHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 70, Height: 40})
 	h.keys("?")
-	p := h.m.popup.(*textPopup)
-	for _, l := range p.lines {
-		if w := ansi.StringWidth(l); w > 70-4-4 {
-			t.Fatalf("help line wider than the popup (%d): %q", w, ansi.Strip(l))
+	for _, l := range h.m.helpLines(h.m.popup.(*helpPopup), 70-4-4) {
+		if w := ansi.StringWidth(l.text); w > 70-4-4 {
+			t.Fatalf("help line wider than the popup (%d): %q", w, ansi.Strip(l.text))
 		}
 	}
 }

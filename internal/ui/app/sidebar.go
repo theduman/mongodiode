@@ -64,7 +64,7 @@ func (m *Model) sideNodes() []node {
 		}
 	}
 	if len(out) == 0 {
-		return []node{{kind: nodeNote, label: "not connected — ␣c"}}
+		return []node{{kind: nodeNote, label: "not connected — " + m.connHint()}}
 	}
 	return out
 }

@@ -10,10 +10,52 @@ const (
 	ctxSidebar = "sidebar"
 )
 
-func defaultKeymap() *keys.Map {
+// actionNames are the names in the keys file (keys.yaml) of the actions that
+// are not called by their own name there. Actions that do the same in
+// different places share one, and their keys change together. Renaming one
+// breaks the files of users who changed it.
+var actionNames = map[string]string{
+	"picker.colls": "find", "picker.buffers": "buffers", "picker.conns": "connections", "colls.reload": "reload",
+	"bar.query": "query.edit", "bar.proj": "projection.edit", "bar.sort": "sort.edit", "proj.clear": "projection.clear",
+	"cmdline": "command", "esc": "cancel",
+	"move.left": "left", "move.down": "down", "move.up": "up", "move.right": "right",
+	"tree.down": "down", "tree.up": "up", "tree.open": "expand", "tree.close": "collapse",
+	"tree.openall": "expand.all", "tree.closeall": "collapse.all",
+	"json.left": "left", "json.down": "down", "json.up": "up", "json.right": "right", "json.home": "line.start",
+	"index.down": "down", "index.up": "up",
+	"side.down": "down", "side.up": "up", "side.expand": "expand", "side.collapse": "collapse",
+	"side.open": "sidebar.open", "side.disconnect": "disconnect",
+	"row.first": "top", "tree.top": "top", "json.top": "top", "index.top": "top", "side.top": "top",
+	"row.last": "bottom", "tree.bottom": "bottom", "json.bottom": "bottom", "index.bottom": "bottom", "side.bottom": "bottom",
+	"tree.halfdown": "half.down", "json.halfdown": "half.down", "index.halfdown": "half.down", "side.halfdown": "half.down",
+	"tree.halfup": "half.up", "json.halfup": "half.up", "index.halfup": "half.up", "side.halfup": "half.up",
+	"col.next": "column.next", "col.prev": "column.prev", "col.first": "column.first", "col.last": "column.last",
+	"doc.next": "document.next", "doc.prev": "document.prev",
+	"sort.quick": "sort.column", "filter.quick": "filter.value", "count.exact": "count",
+	"yank.cell": "copy.value", "yank.doc": "copy.document",
+}
+
+// DefaultKeymap is the keymap without the user's changes.
+func DefaultKeymap() *keys.Map {
+	bs := defaultBindings()
+	for i, b := range bs {
+		if b.Name == "" {
+			bs[i].Name = actionNames[b.Action]
+		}
+		// the arrows and esc always work, so that nobody locks themselves out
+		switch b.Keys[0] {
+		case "left", "right", "up", "down", "esc":
+			bs[i].Fixed = true
+		}
+	}
+	return keys.NewMap(bs...)
+}
+
+func defaultBindings() []keys.Binding {
 	b := keys.B
 	var bs []keys.Binding
 	add := func(x ...keys.Binding) { bs = append(bs, x...) }
+	named := func(name string, x keys.Binding) keys.Binding { x.Name = name; return x }
 	// every view that shows documents
 	main := func(seq, action, desc string) {
 		add(b(seq, action, desc, ctxTable), b(seq, action, desc, ctxTree), b(seq, action, desc, ctxJSON))
@@ -27,7 +69,7 @@ func defaultKeymap() *keys.Map {
 	// global
 	add(
 		b("space space", "picker.colls", "Find collection", ""),
-		b("space b", "picker.buffers", "Buffer list (␣bN: buffer N)", ""),
+		b("space b", "picker.buffers", "Buffer list (a digit goes to that buffer)", ""),
 		b("space c", "picker.conns", "Choose connection", ""),
 		b("space e", "sidebar.toggle", "Toggle sidebar", ""),
 		b("space x", "buf.close", "Close buffer", ""),
@@ -43,7 +85,7 @@ func defaultKeymap() *keys.Map {
 		b("ctrl+w w", "focus.toggle", "Switch focus", ""),
 		b("ctrl+h", "focus.sidebar", "Focus: sidebar", ""),
 		b("ctrl+l", "focus.main", "Focus: main area", ""),
-		b("g t", "buf.next", "Next buffer (Ngt: buffer N)", ""),
+		b("g t", "buf.next", "Next buffer (with a count: buffer N)", ""),
 		b("g T", "buf.prev", "Previous buffer", ""),
 		b("L", "buf.next", "Next buffer", ""),
 		b("H", "buf.prev", "Previous buffer", ""),
@@ -82,7 +124,7 @@ func defaultKeymap() *keys.Map {
 		b("g f", "follow", "Follow ObjectId", ctxTable),
 		b("K", "value.info", "Full value + BSON type", ctxTable),
 		b("y c", "yank.cell", "Copy value", ctxTable),
-		b("/", "search", "Search page", ctxTable),
+		b("/", "search", "Search", ctxTable),
 		b("n", "search.next", "Next match", ctxTable),
 		b("N", "search.prev", "Previous match", ctxTable),
 	)
@@ -91,10 +133,10 @@ func defaultKeymap() *keys.Map {
 	add(
 		b("j", "tree.down", "Down", ctxTree), b("k", "tree.up", "Up", ctxTree),
 		b("down", "tree.down", "Down", ctxTree), b("up", "tree.up", "Up", ctxTree),
-		b("l", "tree.open", "Open / step in", ctxTree), b("right", "tree.open", "Open", ctxTree),
-		b("h", "tree.close", "Collapse / parent", ctxTree), b("left", "tree.close", "Collapse", ctxTree),
+		b("l", "tree.open", "Open / step in", ctxTree), b("right", "tree.open", "Open / step in", ctxTree),
+		b("h", "tree.close", "Collapse / parent", ctxTree), b("left", "tree.close", "Collapse / parent", ctxTree),
 		b("enter", "tree.toggle", "Expand/collapse", ctxTree), b("z a", "tree.toggle", "Expand/collapse", ctxTree),
-		b("z o", "tree.open", "Open", ctxTree), b("z c", "tree.close", "Collapse", ctxTree),
+		named("fold.open", b("z o", "tree.open", "Open", ctxTree)), named("fold.close", b("z c", "tree.close", "Collapse", ctxTree)),
 		b("z R", "tree.openall", "Expand all", ctxTree), b("z M", "tree.closeall", "Collapse all", ctxTree),
 		b("g g", "tree.top", "Top", ctxTree), b("G", "tree.bottom", "Bottom", ctxTree),
 		b("ctrl+d", "tree.halfdown", "Half screen down", ctxTree), b("ctrl+u", "tree.halfup", "Half screen up", ctxTree),
@@ -102,7 +144,7 @@ func defaultKeymap() *keys.Map {
 		b("K", "value.info", "Full value + BSON type", ctxTree),
 		b("y c", "yank.cell", "Copy value", ctxTree),
 		b("=", "filter.quick", "Add to Query: field = this value", ctxTree),
-		b("/", "search", "Search page (opens matches)", ctxTree),
+		b("/", "search", "Search", ctxTree),
 		b("n", "search.next", "Next match", ctxTree),
 		b("N", "search.prev", "Previous match", ctxTree),
 	)
@@ -120,7 +162,7 @@ func defaultKeymap() *keys.Map {
 		b("y c", "yank.cell", "Copy the value on the line", ctxJSON),
 		b("=", "filter.quick", "Add to Query: field = this value", ctxJSON),
 		b("g f", "follow", "Follow ObjectId", ctxJSON),
-		b("/", "search", "Search page", ctxJSON),
+		b("/", "search", "Search", ctxJSON),
 		b("n", "search.next", "Next match", ctxJSON),
 		b("N", "search.prev", "Previous match", ctxJSON),
 	)
@@ -140,12 +182,12 @@ func defaultKeymap() *keys.Map {
 	add(
 		b("j", "side.down", "Down", ctxSidebar), b("k", "side.up", "Up", ctxSidebar),
 		b("down", "side.down", "Down", ctxSidebar), b("up", "side.up", "Up", ctxSidebar),
-		b("enter", "side.open", "Open (collection → buffer)", ctxSidebar), b("o", "side.open", "Open", ctxSidebar),
+		b("enter", "side.open", "Open (collection → buffer)", ctxSidebar), b("o", "side.open", "Open (collection → buffer)", ctxSidebar),
 		b("l", "side.expand", "Expand", ctxSidebar), b("right", "side.expand", "Expand", ctxSidebar),
-		b("h", "side.collapse", "Collapse / parent", ctxSidebar), b("left", "side.collapse", "Collapse", ctxSidebar),
+		b("h", "side.collapse", "Collapse / parent", ctxSidebar), b("left", "side.collapse", "Collapse / parent", ctxSidebar),
 		b("g g", "side.top", "Top", ctxSidebar), b("G", "side.bottom", "Bottom", ctxSidebar),
 		b("ctrl+d", "side.halfdown", "Half screen down", ctxSidebar), b("ctrl+u", "side.halfup", "Half screen up", ctxSidebar),
 		b("x", "side.disconnect", "Disconnect (on a connection)", ctxSidebar),
 	)
-	return keys.NewMap(bs...)
+	return bs
 }

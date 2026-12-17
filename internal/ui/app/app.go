@@ -39,6 +39,10 @@ type Options struct {
 	Notice      string
 	Now         func() time.Time
 	Store       ConnStore // where the connection form saves (default: the config file + OS keyring)
+
+	Keymap      *keys.Map                 // the default keys with the user's changes
+	KeyWarnings []string                  // mistakes in the keys file
+	SaveKeys    func([]keys.Change) error // where changed keys are saved (nil: only kept until the app closes)
 }
 
 type mode int
@@ -135,6 +139,9 @@ func New(opts Options) *Model {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Keymap == nil {
+		opts.Keymap = DefaultKeymap()
+	}
 	if opts.Store == nil {
 		opts.Store = FileStore(config.DefaultPath())
 	}
@@ -143,7 +150,7 @@ func New(opts Options) *Model {
 		dbs: map[string][]string{}, colls: map[string][]collRef{},
 		meta: map[string]*collMeta{}, metaLoad: map[string]bool{},
 		sideVisible: true, sideW: 30, expanded: map[string]bool{},
-		keymap: defaultKeymap(), width: 100, height: 30,
+		keymap: opts.Keymap, width: 100, height: 30,
 	}
 }
 
@@ -793,7 +800,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		status := m.setMsg(fmt.Sprintf("connected: %s (MongoDB %s, %s)", msg.name, info.Version, info.Topology), false)
 		if c, ok := m.connByName(msg.name); ok && c.HasURIPassword() {
 			status = m.setMsg(fmt.Sprintf("connected: %s — its URI holds a password, stored in plain text: "+
-				"remove it and use the Password field (ctrl-e in ␣c) or %s passwd %s", msg.name, config.AppName, msg.name), true)
+				"remove it and use the Password field (ctrl-e in %s) or %s passwd %s", msg.name, m.connHint(), config.AppName, msg.name), true)
 		}
 		return m, tea.Batch(m.loadColls(msg.name), status)
 

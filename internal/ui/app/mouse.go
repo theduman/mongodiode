@@ -243,6 +243,8 @@ func (m *Model) popupClick(mm tea.Mouse) tea.Cmd {
 			it, _ := p.p.Selected()
 			return m.pickerChoose(p, it)
 		}
+	case *helpPopup:
+		m.helpClick(p, y-r.y-1)
 	}
 	return nil
 }
@@ -261,6 +263,8 @@ func (m *Model) wheel(mm tea.Mouse) tea.Cmd {
 			p.p.Scroll(d)
 		case *textPopup:
 			p.scroll = max(p.scroll+d, 0)
+		case *helpPopup:
+			m.helpMove(p, d)
 		}
 		return nil
 	}

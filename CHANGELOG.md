@@ -4,6 +4,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+- Keys can be changed. On the help screen (`?`) press `e` on an action and then its new key; `a` adds a key, `d` goes back to the default, `x` leaves the action without a key. A key that is in use is taken from the other action, and the screen says so first. The changes are saved in `~/.config/mongodiode/keys.yaml`, which can also be written by hand, with another leader key if you like; a line with a mistake is left out and reported. `mongodiode -keys` prints every action with its keys.
 - Indexes view next to JSON / Table / Tree (`tab`, `gi`, `:indexes` or a click): every index with its keys, unique or not, when a TTL index deletes documents (`30 days after createdAt`), and every other option the server lists: sparse, partial filter, collation, hidden, text weights …. It replaces the `gi` popup, which only showed keys and unique. The sidebar marks TTL indexes, and `⏎` on an index there shows the same details.
 - Fixed: when the indexes could not be read (e.g. no privilege), the index list was just empty. The error is now shown.
 - The tabs start above the main area instead of at the far left over the sidebar. When they do not fit, scroll them sideways with two fingers on the trackpad or with the mouse wheel while the pointer is on them; switching to a tab scrolls it into view. `+` stays visible at the right.
