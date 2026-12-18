@@ -5,10 +5,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/theduman/mongodiode/internal/bsonfmt"
-	"github.com/theduman/mongodiode/internal/filter"
 	"github.com/theduman/mongodiode/internal/readonly"
 	"github.com/theduman/mongodiode/internal/tuikit/style"
 	"github.com/theduman/mongodiode/internal/tuikit/termtext"
@@ -82,7 +80,7 @@ func indexLines(ixs []readonly.IndexInfo) []string {
 			if b, ok := v.BooleanOK(); ok {
 				add(label, yesNo(b))
 			} else {
-				add(label, inlineShell(v))
+				add(label, bsonfmt.InlineShell(v))
 			}
 		}
 	}
@@ -123,26 +121,6 @@ func humanSeconds(s int64) string {
 		unit += "s"
 	}
 	return fmt.Sprintf("%d %s", n, unit)
-}
-
-// inlineShell renders a value in shell syntax on one line.
-func inlineShell(v bson.RawValue) string {
-	var parts []string
-	switch v.Type {
-	case bson.TypeEmbeddedDocument:
-		elems, _ := v.Document().Elements()
-		for _, e := range elems {
-			parts = append(parts, filter.Key(e.Key())+": "+inlineShell(e.Value()))
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	case bson.TypeArray:
-		vals, _ := v.Array().Values()
-		for _, e := range vals {
-			parts = append(parts, inlineShell(e))
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	}
-	return bsonfmt.ShellValue(v)
 }
 
 // styleIndexLine colors one line of indexLines.

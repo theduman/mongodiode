@@ -107,7 +107,7 @@ The tools are read-only, so you can let Claude Code use them without asking each
 | `list_connections` | The exposed connections (name, hosts, user, database) |
 | `list_databases` | Databases of a connection |
 | `list_collections` | Collections and views with estimated document counts |
-| `describe_collection` | Estimated count, indexes, and the fields and types found in 40 sample documents |
+| `describe_collection` | Estimated count, indexes with their options (unique, TTL, partial filter, …), and the fields and types found in 40 sample documents |
 | `find` | Filter / projection / sort in mongo shell syntax, plus skip and limit. Documents are returned in shell format |
 | `count` | Count of the documents matching a filter |
 

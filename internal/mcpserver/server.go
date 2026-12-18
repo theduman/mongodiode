@@ -123,7 +123,7 @@ func (s *Server) MCP() *mcp.Server {
 	}, s.listCollections)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "describe_collection",
-		Description: fmt.Sprintf("Describe a collection: estimated document count, indexes, and the fields found in %d sample documents "+
+		Description: fmt.Sprintf("Describe a collection: estimated document count, indexes with their options (unique, TTL, partial filter, …), and the fields found in %d sample documents "+
 			"(dotted paths, their types, and in how many samples they appear).", sampleDocs),
 		Annotations: ro,
 	}, s.describeCollection)
@@ -280,9 +280,11 @@ type FieldInfo struct {
 }
 
 type IndexInfo struct {
-	Name   string `json:"name"`
-	Keys   string `json:"keys"`
-	Unique bool   `json:"unique,omitempty"`
+	Name               string `json:"name"`
+	Keys               string `json:"keys"`
+	Unique             bool   `json:"unique,omitempty"`
+	ExpireAfterSeconds *int64 `json:"expire_after_seconds,omitempty" jsonschema:"TTL index: documents are deleted this many seconds after the date in the key field"`
+	Options            string `json:"options,omitempty" jsonschema:"every other option the server lists, in shell syntax, e.g. {sparse: true, partialFilterExpression: {status: \"paid\"}}"`
 }
 
 type CollDescription struct {
@@ -322,7 +324,15 @@ func (s *Server) describeCollection(ctx context.Context, _ *mcp.CallToolRequest,
 		for i, k := range ix.Keys {
 			keys[i] = filter.Key(k.Field) + ": " + k.Dir
 		}
-		out.Indexes = append(out.Indexes, IndexInfo{Name: ix.Name, Keys: "{" + strings.Join(keys, ", ") + "}", Unique: ix.Unique})
+		opts := make([]string, len(ix.Options))
+		for i, o := range ix.Options {
+			opts[i] = filter.Key(o.Key()) + ": " + bsonfmt.InlineShell(o.Value())
+		}
+		info := IndexInfo{Name: ix.Name, Keys: "{" + strings.Join(keys, ", ") + "}", Unique: ix.Unique || ix.Name == "_id_", ExpireAfterSeconds: ix.TTL}
+		if len(opts) > 0 {
+			info.Options = "{" + strings.Join(opts, ", ") + "}"
+		}
+		out.Indexes = append(out.Indexes, info)
 	}
 	docs, err := cl.Sample(ctx, db, in.Collection, sampleDocs)
 	if err != nil {

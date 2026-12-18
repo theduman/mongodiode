@@ -383,6 +383,36 @@ func TestDescribeView(t *testing.T) {
 	}
 }
 
+// describe_collection returns each index's TTL and other options, not only
+// its keys.
+func TestDescribeIndexOptions(t *testing.T) {
+	env := testdb.New(t)
+	_, c := start(t, env, DefaultTimeout)
+	err := env.Client.Database(env.DB).RunCommand(context.Background(), bson.D{
+		{Key: "createIndexes", Value: "orders"},
+		{Key: "indexes", Value: bson.A{
+			bson.D{{Key: "key", Value: bson.D{{Key: "createdAt", Value: 1}}}, {Key: "name", Value: "createdAt_1"}, {Key: "expireAfterSeconds", Value: 86400}},
+			bson.D{{Key: "key", Value: bson.D{{Key: "total", Value: -1}}}, {Key: "name", Value: "total_-1"}, {Key: "hidden", Value: true},
+				{Key: "partialFilterExpression", Value: bson.D{{Key: "status", Value: "paid"}}}},
+		}},
+	}).Err()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var desc CollDescription
+	text, _ := c.call("describe_collection", map[string]any{"connection": "local", "collection": "orders"}, &desc)
+	ixs := map[string]IndexInfo{}
+	for _, ix := range desc.Indexes {
+		ixs[ix.Name] = ix
+	}
+	ttl, part, id := ixs["createdAt_1"], ixs["total_-1"], ixs["_id_"]
+	if ttl.ExpireAfterSeconds == nil || *ttl.ExpireAfterSeconds != 86400 || ttl.Options != "" ||
+		part.ExpireAfterSeconds != nil || part.Keys != "{total: -1}" || part.Options != `{hidden: true, partialFilterExpression: {status: "paid"}}` ||
+		!id.Unique {
+		t.Fatalf("index options: %s", text)
+	}
+}
+
 // silentServer accepts connections and never answers: connecting to it
 // hangs until the call's timeout.
 func silentServer(t *testing.T) int {

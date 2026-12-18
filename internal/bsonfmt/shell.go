@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/theduman/mongodiode/internal/filter"
 )
 
 // ShellIndent is one indentation level of the shell format.
@@ -141,6 +143,26 @@ func cutValue(v bson.RawValue, max int) string {
 		if st, data := v.Binary(); len(data) > max {
 			return fmt.Sprintf(`BinData(%d, "%s…") /* %d bytes, cut */`, st, base64.StdEncoding.EncodeToString(data[:max]), len(data))
 		}
+	}
+	return ShellValue(v)
+}
+
+// InlineShell renders a value in shell syntax on one line.
+func InlineShell(v bson.RawValue) string {
+	var parts []string
+	switch v.Type {
+	case bson.TypeEmbeddedDocument:
+		elems, _ := v.Document().Elements()
+		for _, e := range elems {
+			parts = append(parts, filter.Key(e.Key())+": "+InlineShell(e.Value()))
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	case bson.TypeArray:
+		vals, _ := v.Array().Values()
+		for _, e := range vals {
+			parts = append(parts, InlineShell(e))
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
 	}
 	return ShellValue(v)
 }
